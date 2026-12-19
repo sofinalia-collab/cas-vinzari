@@ -4,12 +4,12 @@ Aplicație web pentru vânzări pe telefon și calculator: scanezi codul de bare
 
 **Două moduri de lucru:**
 - **Fără bază centrală** (`config.js` gol): prototip, iar datele stau doar în browserul fiecărui dispozitiv.
-- **Cu bază centrală Supabase** (`config.js` completat): fiecare dispozitiv intră o dată cu utilizator și parolă și rămâne conectat. Nomenclatorul se încarcă o singură dată, de administrator, și apare pe toate dispozitivele; raportul adună vânzările tuturor caselor. Vânzările merg și fără internet și se trimit singure când revine conexiunea. Configurarea e descrisă în [SUPABASE.md](SUPABASE.md).
+- **Cu bază comună Supabase** (`config.js` completat): fără parole pentru vânzători. Nomenclatorul se încarcă o singură dată, cu codul de administrator, și apare pe toate dispozitivele; vânzările tuturor caselor ajung în bază (și cele făcute fără internet, când revine conexiunea), iar cu codul de administrator le vezi și le descarci. Configurarea e descrisă în [SUPABASE.md](SUPABASE.md).
 
 Prețurile și vânzările nu se salvează niciodată în acest repository public.
 
 ## Funcții
-- Login pentru vânzători și rol de administrator (cu baza centrală). Fiecare vânzare se salvează întâi pe dispozitiv și apoi se trimite în bază, deci nu se pierde fără internet și nu se dublează.
+- Cu baza comună: fiecare vânzare se salvează întâi pe dispozitiv și apoi se trimite în bază, deci nu se pierde fără internet și nu se dublează. Fiecare casă are un nume (fila Produse), care apare în raport.
 - Scanare: cameră (BarcodeDetector sau ZXing) și scaner USB (Enter, Tab sau fără terminator; prinde codul și când focusul nu e în câmp).
 - Import nomenclator din Excel (.xlsx/.xls) sau CSV: Articol, Denumire, Cod de bare, Preț, Reducere (%). Antetele se recunosc și în rusă.
 - Coș: sumă fără reducere, reducere, sumă cu reducere; plată numerar, card sau mixt; coșuri amânate (doar pe dispozitivul local).

@@ -99,10 +99,10 @@ tr.deleted td:last-child{text-decoration:none}
 <header><h1>Casa de vânzări</h1><span class="badge" id="mode-badge">PROTOTIP · date de test</span><span id="user-box" class="row" style="gap:8px"></span></header>
 <nav>
   <button data-tab="price">Preț</button>
-  <button data-tab="sell" data-auth="1">Vânzare</button>
-  <button data-tab="products" data-admin="1">Produse</button>
-  <button data-tab="report" data-auth="1">Raport</button>
-  <button data-tab="history" data-auth="1">Istoric</button>
+  <button data-tab="sell">Vânzare</button>
+  <button data-tab="products">Produse</button>
+  <button data-tab="report">Raport</button>
+  <button data-tab="history">Istoric</button>
 </nav>
 <main>
 
@@ -113,29 +113,6 @@ tr.deleted td:last-child{text-decoration:none}
     <h2>Preț</h2>
     <div id="price-result" class="empty">Scanează un produs ca să vezi denumirea, articolul și prețul.</div>
     <div class="muted" id="cat-info" style="margin-top:10px"></div>
-  </div>
-</section>
-
-<!-- INTRARE -->
-<section id="tab-login" class="hidden">
-  <div class="card" style="max-width:420px;margin:0 auto">
-    <h2>Intrare</h2>
-    <p class="muted" style="margin-top:0">Se face o singură dată pe acest dispozitiv. După aceea aplicația rămâne conectată și merge și fără internet.</p>
-    <form id="login-form" class="grid" style="gap:10px" autocomplete="on">
-      <input id="login-user" autocomplete="username" autocapitalize="none" placeholder="Utilizator" required>
-      <input id="login-pass" type="password" autocomplete="current-password" placeholder="Parolă" required>
-      <button class="b big" type="submit" id="login-btn">Intră</button>
-    </form>
-    <div id="login-msg" class="msg"></div>
-  </div>
-</section>
-
-<!-- FĂRĂ DREPT DE ADMIN -->
-<section id="tab-noadmin" class="hidden">
-  <div class="card" style="max-width:520px;margin:0 auto">
-    <h2>Produse: doar pentru administrator</h2>
-    <p>Ești logat ca <b id="na-user"></b>, cu rolul <b id="na-role"></b>. Încărcarea nomenclatorului o poate face doar contul cu rolul <b>admin</b>.</p>
-    <p class="muted">Ca să devii administrator: în Supabase deschide Table Editor, apoi tabelul <b>profiles</b>. La rândul tău schimbă <b>role</b> din <code>seller</code> în <code>admin</code> și salvează. Apoi apasă <b>Ieșire</b> și intră din nou.</p>
   </div>
 </section>
 
@@ -198,7 +175,25 @@ tr.deleted td:last-child{text-decoration:none}
 
 <!-- PRODUSE -->
 <section id="tab-products" class="hidden">
-  <div class="card" style="margin-bottom:16px">
+  <div class="card hidden" id="settings-card" style="margin-bottom:16px">
+    <h2>Această casă</h2>
+    <div class="row" style="flex-wrap:wrap;margin-bottom:10px">
+      <input id="set-device" placeholder="Numele casei (ex. Casa 1, Magazin centru)" maxlength="60" style="flex:1;min-width:200px">
+      <button class="b ghost" id="set-device-save" type="button">Salvează numele</button>
+    </div>
+    <p class="muted" style="margin:0 0 10px">Numele apare în raport la fiecare vânzare făcută de aici.</p>
+    <div id="admin-in"><form id="admin-form" class="row" style="flex-wrap:wrap" autocomplete="off">
+      <input id="admin-code" type="password" placeholder="Cod de administrator (doar pentru tine)" style="flex:1;min-width:200px">
+      <button class="b" type="submit">Intră ca administrator</button>
+    </form></div>
+    <div id="admin-on" class="row hidden" style="flex-wrap:wrap;align-items:center">
+      <span style="flex:1">Administrator pe acest dispozitiv: poți încărca nomenclatorul, iar Raportul și Istoricul arată toate casele.</span>
+      <button class="b ghost" id="admin-off" type="button">Șterge codul de pe acest dispozitiv</button>
+    </div>
+    <div id="set-msg" class="msg"></div>
+  </div>
+  <p class="muted hidden" id="prod-view-note">Nomenclatorul se încarcă de administrator și apare singur pe toate casele.</p>
+  <div class="card" id="prod-edit" style="margin-bottom:16px">
     <h2>Adaugă produs</h2>
     <form id="prod-form" class="grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px">
       <input id="p-sku" placeholder="Articol">
@@ -209,7 +204,7 @@ tr.deleted td:last-child{text-decoration:none}
       <button class="b" type="submit">Salvează</button>
     </form>
     <p class="muted">Import nomenclator din <b>Excel (.xlsx, .xls)</b> sau CSV, prima foaie. Coloane: <b>Articol, Denumire, Cod de bare, Preț, Reducere (%)</b>. Se recunosc după antet (și în rusă: Артикул, Наименование, Штрихкод, Цена, Скидка), în orice ordine. Fără antet se ia ordinea de mai sus. Un cod care există deja se actualizează.</p>
-    <p class="muted hidden" id="central-note"><b>Baza centrală:</b> nomenclatorul încărcat aici ajunge imediat pe toate telefoanele (la pornire sau la „Reîncarcă”).</p>
+    <p class="muted hidden" id="central-note"><b>Baza centrală:</b> nomenclatorul încărcat aici ajunge pe toate casele (la pornire, la 5 minute sau la „Reîncarcă”).</p>
     <div class="row" style="flex-wrap:wrap">
       <input type="file" id="csv-file" accept=".xlsx,.xls,.csv" style="flex:1;min-width:200px">
       <label class="muted" style="display:flex;gap:6px;align-items:center;white-space:nowrap"><input type="checkbox" id="csv-replace" checked style="width:auto"> Înlocuiește tot catalogul</label>
@@ -233,6 +228,7 @@ tr.deleted td:last-child{text-decoration:none}
 <section id="tab-report" class="hidden">
   <div class="card" style="margin-bottom:16px">
     <h2>Raport de vânzări pe zi</h2>
+    <p class="muted" id="rep-scope" style="margin-top:-4px"></p>
     <div class="row" style="flex-wrap:wrap;margin-bottom:12px">
       <input type="date" id="rep-date" style="max-width:200px">
       <button class="b" id="rep-xlsx" type="button">Descarcă raportul Excel</button>
@@ -257,6 +253,7 @@ tr.deleted td:last-child{text-decoration:none}
 <section id="tab-history" class="hidden">
   <div class="card">
     <h2>Vânzări</h2>
+    <p class="muted" id="hist-scope" style="margin-top:-4px"></p>
     <div class="row" style="margin-bottom:10px;flex-wrap:wrap">
       <span id="hist-summary" style="flex:1"></span>
       <label class="muted" style="display:flex;gap:6px;align-items:center;white-space:nowrap"><input type="checkbox" id="show-deleted" style="width:auto"> Arată bonurile eliminate</label>
@@ -352,22 +349,25 @@ const DEMO = [
 // Reducerea = procent (presupunere, de confirmat). Prețul final se rotunjește la 2 zecimale.
 const finalPrice = p => Math.round(p.price * (100 - (p.disc || 0))) / 100;
 // ---------- mod: local (prototip) sau central (Supabase, configurat în config.js) ----------
+// Baza centrală fără login: oricine are aplicația vede nomenclatorul și trimite vânzări.
+// Încărcarea nomenclatorului și descărcarea vânzărilor tuturor caselor cer codul de administrator.
 const CFG = window.CASA_CONFIG || {};
 const REMOTE = !!(CFG.supabaseUrl && CFG.supabaseAnonKey && window.supabase);
-const sb = REMOTE ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey) : null;
-const LOGIN_DOMAIN = CFG.loginDomain || "vanzari.local";   // „ana” → ana@vanzari.local
-let me = null;   // vânzătorul logat: {id, name, role}
+const sb = REMOTE ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, {auth:{persistSession:false, autoRefreshToken:false}}) : null;
+let adminCode = REMOTE ? store.get("pos.adminCode", "") : "";   // salvat doar pe dispozitivul administratorului
+const deviceName = () => store.get("pos.device", "") || "Casă fără nume";
 let products = REMOTE ? store.get("pos.cache.products", []) : (store.get("pos.products2", null) || DEMO.slice());
-let sales = REMOTE ? [] : store.get("pos.sales", []);   // cu baza centrală: copia de pe dispozitiv + vânzările netrimise
+let sales = REMOTE ? [] : store.get("pos.sales", []);   // cu baza centrală: vânzările de afișat (ale casei sau, cu codul, ale tuturor)
 let cart = [];
-let currentTab = "price";
+let currentTab = "sell";
 const $ = s => document.querySelector(s);
 const fmt = n => n.toLocaleString("ro-RO",{minimumFractionDigits:2,maximumFractionDigits:2});
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const saveProducts = () => store.set(REMOTE ? "pos.cache.products" : "pos.products2", products);
 const saveSales = () => { if (!REMOTE) store.set("pos.sales", sales); };
-const isAdmin = () => !REMOTE || (me && me.role === "admin");
+const isAdmin = () => !REMOTE || !!adminCode;
 const isNetErr = e => /fetch|network|load failed|timeout|offline/i.test(String(e && (e.message || e)));
+const rpc = async (fn, args) => { const {data, error} = await sb.rpc(fn, args); if (error) throw error; return data; };
 
 // ---------- baza centrală ----------
 async function fetchAll(q){ // PostgREST dă maxim 1000 rânduri pe cerere
@@ -397,142 +397,121 @@ function renderCatInfo(){
     ? `Nomenclator: ${products.length} produse` + (t ? ` · actualizat ${new Date(t).toLocaleString("ro-RO")}` : " · neîncărcat încă")
     : `Nomenclator local (prototip): ${products.length} produse`;
 }
-const mapSale = r => ({no:r.id, client_id:r.client_id || undefined, date:r.created_at, pay:r.pay, cash:r.cash == null ? undefined : +r.cash, items:r.items, gross:+r.gross, discount:+r.discount, total:+r.total,
-  seller:r.seller_name || "", deleted:r.deleted_at || undefined, deletedBy:r.deleted_by || ""});
+const mapSale = r => ({no:r.id, client_id:r.client_id || undefined, date:r.created_at, pay:r.pay, cash:r.cash == null ? undefined : +r.cash, items:r.items,
+  gross:+r.gross, discount:+r.discount, total:+r.total, seller:r.seller_name || "", deleted:r.deleted_at || undefined, deletedBy:r.deleted_by || ""});
 // Fiecare vânzare se salvează întâi pe dispozitiv (pos.pending), apoi se trimite în bază.
 // Fără internet rămâne aici și pleacă singură când revine conexiunea; client_id împiedică dublarea.
+// pos.dev.sales = vânzările trimise de pe această casă (pentru istoricul și raportul casei).
 const pendingList = () => store.get("pos.pending", []);
+const deviceSales = () => store.get("pos.dev.sales", []);
+function saveDeviceSale(s){
+  const since = Date.now() - 180*864e5;
+  store.set("pos.dev.sales", deviceSales().filter(x => x.client_id !== s.client_id && new Date(x.date) >= since).concat([s]));
+}
 const uuid = () => (window.crypto && crypto.randomUUID) ? crypto.randomUUID()
   : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, c => (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & 15) >> (c / 4)).toString(16));
-function mergeSales(synced){
-  const pend = pendingList().map(x => ({...x, pending:true, seller:me ? me.name : ""}));
-  sales = synced.concat(pend);
-}
-const syncedSales = () => sales.filter(x => !x.pending);
-function cacheSales(){ if (me) store.set("pos.cache.sales", {user:me.id, time:Date.now(), rows:syncedSales()}); }
-function loadSalesCache(){
-  const c = store.get("pos.cache.sales", null);
-  mergeSales(c && me && c.user === me.id ? c.rows : []);
+let allSales = null;   // cu codul de administrator: vânzările tuturor caselor, din bază
+function mergeSales(){
+  const pend = pendingList().map(x => ({...x, pending:true}));
+  const synced = adminCode && allSales ? allSales : deviceSales();
+  const seen = new Set(synced.map(x => x.client_id).filter(Boolean));
+  sales = synced.concat(pend.filter(x => !seen.has(x.client_id)));
 }
 let salesTime = 0, salesLoading = null;
 async function loadSalesRemote(){
-  if (!me){ sales = []; return; }
+  if (!adminCode){ mergeSales(); return; }
   if (salesLoading) return salesLoading;
   salesLoading = (async () => {
     try{
-      const since = new Date(Date.now() - 90*864e5).toISOString();
-      const rows = await fetchAll(() => sb.from("sales").select("*").gte("created_at", since).order("id"));
-      mergeSales(rows.map(mapSale)); cacheSales(); salesTime = Date.now();
-    }catch(e){ mergeSales(syncedSales()); if (!isNetErr(e)) toast("Vânzările nu s-au putut citi: " + e.message); }
-    finally { salesLoading = null; renderSync(); }
+      const rows = await rpc("admin_sales", {admin:adminCode, since:new Date(Date.now() - 90*864e5).toISOString()});
+      allSales = rows.map(mapSale).reverse(); salesTime = Date.now();
+      store.set("pos.cache.all", allSales);
+    }catch(e){
+      if (/cod de administrator/i.test(e.message || "")){ adminCode = ""; store.set("pos.adminCode", ""); renderAdmin(); toast("Codul de administrator nu mai este valabil. Introdu-l din nou în fila Produse."); }
+      else if (!isNetErr(e)) toast("Vânzările nu s-au putut citi: " + e.message);
+    }
+    finally { salesLoading = null; mergeSales(); renderSync(); }
   })();
   return salesLoading;
 }
-async function insertSale(sale){
-  const {data, error} = await sb.from("sales").insert({client_id:sale.client_id, pay:sale.pay, cash:sale.pay === "mixt" ? sale.cash : null,
-    gross:sale.gross, discount:sale.discount, total:sale.total, items:sale.items, created_at:sale.date}).select().single();
-  if (error && error.code === "23505"){   // a ajuns deja în bază (răspunsul s-a pierdut data trecută)
-    const r = await sb.from("sales").select("*").eq("client_id", sale.client_id).maybeSingle();
-    if (r.error) throw r.error;
-    if (r.data) return mapSale(r.data);
-  }
-  if (error) throw error;
-  return mapSale(data);
-}
 let flushing = false, flushErr = "";
 async function flushPending(){
-  if (!REMOTE || !me || flushing) return;
+  if (!REMOTE || flushing) return;
   const list = pendingList(); if (!list.length){ renderSync(); return; }
   flushing = true; let sent = 0;
   try{
     for (const p of list){
       try{
-        const saved = await insertSale(p);
+        const id = await rpc("add_sale", {sale:{client_id:p.client_id, date:p.date, pay:p.pay, cash:p.cash, gross:p.gross, discount:p.discount, total:p.total, items:p.items, seller:p.seller || deviceName()}});
+        const saved = {...p, no:id}; delete saved.pending;
+        saveDeviceSale(saved);
         store.set("pos.pending", pendingList().filter(x => x.client_id !== p.client_id));
-        const i = sales.findIndex(x => x.client_id === p.client_id && x.pending);
-        if (i >= 0) sales[i] = saved; else sales.push(saved);
+        if (allSales) allSales.push(saved);
         sent++; flushErr = "";
         if (shownSale && shownSale.client_id === p.client_id && !$("#receipt-modal").classList.contains("hidden")) renderReceipt(saved);
       }catch(e){ flushErr = isNetErr(e) ? "" : (e.message || String(e)); break; }
     }
   } finally { flushing = false; }
-  if (sent){ cacheSales(); renderHistory(); renderReport(); }
+  if (sent){ mergeSales(); renderHistory(); renderReport(); }
   renderSync();
 }
 function renderSync(){
   if (!REMOTE) return;
   const n = pendingList().length, b = $("#mode-badge");
-  b.textContent = !me ? "bază centrală" : n ? `${n} netrimise` : "sincronizat";
+  b.textContent = n ? `${n} netrimise` : "sincronizat";
   b.title = n ? (flushErr ? "Eroare la trimitere: " + flushErr : "Vânzările se trimit singure când este internet.") : "Toate vânzările sunt în baza centrală.";
   b.style.background = n ? (flushErr ? "#c62828" : "#ef6c00") : "";
 }
 
-// ---------- utilizator ----------
-// Contul rămâne salvat pe dispozitiv: fără internet se lucrează cu ultimul utilizator verificat.
-const hasSavedAuth = () => Object.keys(localStorage).some(k => /^sb-.*-auth-token$/.test(k));
-async function loadMe(){
-  me = null;
-  let session = null;
-  try{ const r = await sb.auth.getSession(); session = r.data && r.data.session; }catch(e){}
-  if (!session){ if (hasSavedAuth()) me = store.get("pos.me", null); return; }   // sesiune salvată, dar nu s-a putut reînnoi (fără internet)
-  const {data, error} = await sb.from("profiles").select("id,name,role,active").eq("id", session.user.id).maybeSingle();
-  if (error){ me = store.get("pos.me", null); if (me && me.id !== session.user.id) me = null; return; }
-  if (data && data.active){ me = data; store.set("pos.me", me); }
-  else { await sb.auth.signOut(); store.set("pos.me", null); }
-}
+// ---------- casă și administrator ----------
 function renderUser(){
   $("#mode-badge").textContent = REMOTE ? "bază centrală" : "PROTOTIP · date de test";
-  $('nav [data-tab="price"]').classList.add("hidden");   // verificarea prețului fără login nu se mai folosește
+  $('nav [data-tab="price"]').classList.add("hidden");
   renderSync();
-  const box = $("#user-box");
-  if (!REMOTE){ box.innerHTML = ""; }
-  else if (me){ box.innerHTML = `<span>${esc(me.name)}${me.role === "admin" ? " · admin" : ""}</span><button class="b" id="logout-btn" type="button">Ieșire</button>`; $("#logout-btn").onclick = logout; }
-  else { box.innerHTML = ""; }
+  $("#user-box").innerHTML = REMOTE ? `<span>${esc(deviceName())}${adminCode ? " · admin" : ""}</span>` : "";
   $("#reset-demo").classList.toggle("hidden", REMOTE);
   $("#cat-refresh").classList.toggle("hidden", !REMOTE);
   $("#central-note").classList.toggle("hidden", !REMOTE);
+  $("#settings-card").classList.toggle("hidden", !REMOTE);
+  renderAdmin();
 }
-let wantedTab = "sell";
-$("#login-form").onsubmit = async e => {
-  e.preventDefault();
-  const u = $("#login-user").value.trim(), pw = $("#login-pass").value;
-  const email = u.includes("@") ? u : u.toLowerCase() + "@" + LOGIN_DOMAIN;
-  $("#login-btn").disabled = true; msg($("#login-msg"), "Se verifică…", true);
-  try{
-    const {error} = await sb.auth.signInWithPassword({email, password:pw});
-    if (error) throw error;
-    await loadMe();
-    if (!me) throw new Error("Contul nu este activ. Cere administratorului să-l activeze.");
-    $("#login-pass").value = ""; $("#login-msg").className = "msg";
-    renderUser(); loadSalesCache(); showTab(wantedTab);
-    refreshCatalog(true); await loadSalesRemote(); flushPending(); renderHistory(); renderReport();
-  }catch(err){
-    const m = String(err.message || err);
-    msg($("#login-msg"), /invalid login|credentials/i.test(m) ? "Utilizator sau parolă greșită." : isNetErr(err) ? "Fără internet. Încearcă din nou." : m, false);
-  } finally { $("#login-btn").disabled = false; }
+function renderAdmin(){
+  if (!REMOTE) return;
+  $("#set-device").value = store.get("pos.device", "");
+  $("#admin-in").classList.toggle("hidden", !!adminCode);
+  $("#admin-on").classList.toggle("hidden", !adminCode);
+  $("#prod-edit").classList.toggle("hidden", !adminCode);
+  $("#prod-view-note").classList.toggle("hidden", !!adminCode);
+  $("#user-box").innerHTML = `<span>${esc(deviceName())}${adminCode ? " · admin" : ""}</span>`;
+  $("#hist-scope").textContent = adminCode ? "Toate casele (ultimele 90 de zile)" : "Doar vânzările acestei case";
+  $("#rep-scope").textContent = adminCode ? "Toate casele" : "Doar această casă. Pentru toate casele, introdu codul de administrator în fila Produse.";
+}
+$("#set-device-save").onclick = () => {
+  store.set("pos.device", $("#set-device").value.trim().slice(0, 60)); renderAdmin();
+  msg($("#set-msg"), "Numele casei a fost salvat: " + deviceName(), true);
 };
-async function logout(){
-  if (pendingList().length){ alert("Pe acest dispozitiv sunt vânzări netrimise. Așteaptă să revină internetul și să se trimită (sus scrie „sincronizat”), apoi ieși."); return; }
-  if (!confirm("Ieși din cont pe acest dispozitiv? Pentru a lucra din nou vor trebui utilizatorul și parola.")) return;
-  try{ await sb.auth.signOut(); }catch(e){}
-  me = null; store.set("pos.me", null); store.set("pos.cache.sales", null); sales = []; cart = []; renderCart();
-  renderUser(); showTab("sell");
-}
+$("#admin-form").onsubmit = async e => {
+  e.preventDefault();
+  const code = $("#admin-code").value.trim(); if (!code) return;
+  msg($("#set-msg"), "Se verifică…", true);
+  try{
+    await rpc("admin_sales", {admin:code, since:new Date().toISOString()});
+    adminCode = code; store.set("pos.adminCode", code); $("#admin-code").value = "";
+    renderAdmin(); msg($("#set-msg"), "Cod corect. Pe acest dispozitiv poți încărca nomenclatorul și vezi vânzările tuturor caselor.", true);
+    await loadSalesRemote(); renderHistory(); renderReport(); renderProducts();
+  }catch(err){ msg($("#set-msg"), isNetErr(err) ? "Fără internet. Încearcă din nou." : /cod de administrator/i.test(err.message || "") ? "Cod greșit." : err.message, false); }
+};
+$("#admin-off").onclick = () => {
+  adminCode = ""; allSales = null; store.set("pos.adminCode", ""); store.set("pos.cache.all", null);
+  mergeSales(); renderAdmin(); renderHistory(); renderReport(); renderProducts();
+  msg($("#set-msg"), "Codul a fost șters de pe acest dispozitiv.", true);
+};
 
 // ---------- tab-uri ----------
-const TABS = ["price","login","noadmin","sell","products","report","history"];
+const TABS = ["price","sell","products","report","history"];
 function showTab(tab){
-  const btn = document.querySelector(`nav button[data-tab="${tab}"]`);
-  if (REMOTE && btn && (btn.dataset.auth || btn.dataset.admin) && !me){ wantedTab = tab; tab = "login"; }
-  else if (REMOTE && btn && btn.dataset.admin && !isAdmin()){
-    $("#na-user").textContent = me.name; $("#na-role").textContent = me.role;
-    currentTab = "noadmin";
-    document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === btn));
-    TABS.forEach(t => $("#tab-"+t).classList.toggle("hidden", t !== "noadmin"));
-    stopCam(); return;
-  }
   currentTab = tab;
-  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x.dataset.tab === tab || (tab === "login" && x.dataset.tab === wantedTab)));
+  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x.dataset.tab === tab));
   TABS.forEach(t => $("#tab-"+t).classList.toggle("hidden", t !== tab));
   if (tab === "price" || tab === "sell"){
     $("#" + tab + "-slot").appendChild($("#scan-card"));
@@ -541,9 +520,8 @@ function showTab(tab){
     $("#scan-input").placeholder = tab === "price" ? "Scanează sau scrie codul / articolul" : "Cod de bare sau nume (scanerul USB scrie aici)";
     $("#scan-input").focus();
   } else stopCam();
-  if (tab === "login") setTimeout(() => $("#login-user").focus(), 0);
   renderProducts(); renderHistory(); renderReport();
-  if (REMOTE && me && (tab === "report" || tab === "history") && Date.now() - salesTime > 20*1000)
+  if (REMOTE && adminCode && (tab === "report" || tab === "history") && Date.now() - salesTime > 20*1000)
     loadSalesRemote().then(() => { renderHistory(); renderReport(); });
 }
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
@@ -781,9 +759,9 @@ $("#cart-pay").onclick = async () => {
   }
   // Se salvează întâi pe dispozitiv, apoi se trimite în baza centrală (și fără internet vânzarea nu se pierde).
   const n = store.get("pos.pendingSeq", 0) + 1; store.set("pos.pendingSeq", n);
-  sale.no = "L" + n; sale.client_id = uuid();
+  sale.no = "L" + n; sale.client_id = uuid(); sale.seller = deviceName();
   store.set("pos.pending", pendingList().concat([sale]));
-  sales.push({...sale, pending:true, seller:me ? me.name : ""});
+  sales.push({...sale, pending:true});
   cart = []; if (sale.pay === "mixt") setPay("numerar"); renderCart(); renderSync();
   msg($("#scan-msg"), "Vânzarea a fost înregistrată · " + fmt(sale.total) + (sale.pay === "mixt" ? " · " + payText(sale) : ""), true); beep(true);
   $("#scan-input").focus();
@@ -851,12 +829,13 @@ function renderProducts(){
   const list = products.filter(p => !f || p.name.toLowerCase().includes(f) || p.code.includes(f) || (p.sku||"").toLowerCase().includes(f));
   $("#prod-count").textContent = products.length;
   $("#prod-body").innerHTML = list.map(p => `<tr><td>${esc(p.sku||"")}</td><td>${esc(p.code)}</td><td>${esc(p.name)}</td><td class="n">${fmt(p.price)}</td><td class="n">${p.disc ? p.disc + "%" : "—"}</td><td class="n">${fmt(finalPrice(p))}</td>
-    <td class="n"><button class="b red" style="padding:4px 8px" data-pdel="${esc(p.code)}">✕</button></td></tr>`).join("");
+    <td class="n">${isAdmin() ? `<button class="b red" style="padding:4px 8px" data-pdel="${esc(p.code)}">✕</button>` : ""}</td></tr>`).join("");
   $("#prod-body").querySelectorAll("[data-pdel]").forEach(b => b.onclick = async () => {
     const code = b.dataset.pdel;
     if (REMOTE){
-      const {error} = await sb.from("products").delete().eq("code", code);
-      if (error){ msg($("#prod-msg"), "Nu s-a șters: " + error.message, false); return; }
+      if (!adminCode) return;
+      try{ await rpc("admin_delete_product", {admin:adminCode, p_code:code}); }
+      catch(err){ msg($("#prod-msg"), "Nu s-a șters: " + (isNetErr(err) ? "fără internet" : err.message), false); return; }
     }
     products = products.filter(p => p.code !== code); saveProducts(); renderProducts();
   });
@@ -866,8 +845,8 @@ $("#prod-form").onsubmit = async e => {
   e.preventDefault();
   const p = {sku:$("#p-sku").value.trim(), code:$("#p-code").value.trim(), name:$("#p-name").value.trim(), price:parseFloat($("#p-price").value), disc:parseFloat($("#p-disc").value) || 0};
   if (REMOTE){
-    const {error} = await sb.rpc("load_products", {items:[p], replace:false});
-    if (error){ msg($("#prod-msg"), "Nu s-a salvat: " + error.message, false); return; }
+    try{ await rpc("admin_load_products", {admin:adminCode, items:[p], replace:false}); }
+    catch(err){ msg($("#prod-msg"), "Nu s-a salvat: " + (isNetErr(err) ? "fără internet" : err.message), false); return; }
   }
   const i = products.findIndex(x => x.code === p.code);
   if (i >= 0) products[i] = p; else products.push(p);
@@ -924,8 +903,7 @@ $("#csv-file").onchange = async e => {
       items.forEach(r => { if (r.price === null){ noPriceR++; r.price = 0; } uniq.set(r.code, r); });
       const list = [...uniq.values()], dup = items.length - list.length;
       msg($("#prod-msg"), `Se încarcă ${list.length} produse în baza centrală…`, true);
-      const {data, error} = await sb.rpc("load_products", {items:list, replace:$("#csv-replace").checked});
-      if (error) throw error;
+      const data = await rpc("admin_load_products", {admin:adminCode, items:list, replace:$("#csv-replace").checked});
       await loadProductsRemote(); renderProducts(); renderCatInfo();
       msg($("#prod-msg"), `Import „${file.name}”: ${data} produse încărcate în baza centrală` + (dup ? `, ${dup} coduri duplicate în fișier (s-a păstrat ultimul rând)` : "") + (noPriceR ? `, ${noPriceR} fără preț (pus 0, de verificat)` : "") + (headerFound ? "." : ". Antet nerecunoscut: s-a folosit ordinea articol, denumire, cod de bare, preț, reducere."), !noPriceR);
       e.target.value = ""; return;
@@ -991,7 +969,7 @@ function renderReport(){
     <div><span>Sumă fără reducere</span><b>${fmt(r.gross)}</b></div>
     <div><span>Reduceri</span><b>${fmt(r.disc)}</b></div>
     <div><span>Sumă cu reducere (încasat)</span><b>${fmt(r.total)}</b></div>` + payTxt
-    + (REMOTE ? Object.entries(r.bySeller).sort().map(([k,v]) => `<div><span>Vânzător: ${esc(k)}</span><b>${fmt(v)}</b></div>`).join("") : "");
+    + (REMOTE ? Object.entries(r.bySeller).sort().map(([k,v]) => `<div><span>${esc(k)}</span><b>${fmt(v)}</b></div>`).join("") : "");
   $("#rep-body").innerHTML = r.prods.map(p => `<tr><td>${esc(p.sku)}</td><td>${esc(p.code)}</td><td>${esc(p.name)}</td><td class="n">${p.qty}</td><td class="n">${fmt(p.gross)}</td><td class="n">${fmt(p.disc)}</td><td class="n">${fmt(p.net)}</td></tr>`).join("");
   $("#rep-empty").classList.toggle("hidden", r.list.length > 0);
   $("#rep-xlsx").disabled = !r.list.length;
@@ -1005,13 +983,13 @@ $("#rep-xlsx").onclick = () => {
   const wb = XLSX.utils.book_new();
   const sum = [["Raport de vânzări", dayLabel(r.key)], [], ["Vânzări (bonuri)", r.list.length], ["Sumă fără reducere", r.gross], ["Reduceri", r2(r.disc)], ["Sumă cu reducere (încasat)", r.total], []]
     .concat(Object.entries(r.pay).map(([k,v]) => ["Încasat " + k, v]))
-    .concat(REMOTE ? [[]].concat(Object.entries(r.bySeller).sort().map(([k,v]) => ["Vânzător: " + k, v])) : []);
+    .concat(REMOTE ? [[]].concat(Object.entries(r.bySeller).sort().map(([k,v]) => [k, v])) : []);
   const ws1 = XLSX.utils.aoa_to_sheet(sum); ws1["!cols"] = [{wch:30},{wch:14}];
   XLSX.utils.book_append_sheet(wb, ws1, "Rezumat");
   const ws2 = XLSX.utils.aoa_to_sheet([["Articol","Cod de bare","Denumire","Cantitate","Sumă fără reducere","Reducere","Sumă cu reducere"]].concat(r.prods.map(p => [p.sku, p.code, p.name, p.qty, p.gross, r2(p.disc), p.net])));
   ws2["!cols"] = [{wch:12},{wch:16},{wch:36},{wch:10},{wch:18},{wch:12},{wch:18}];
   XLSX.utils.book_append_sheet(wb, ws2, "Pe produse");
-  const rows = [["Nr. bon","Ora","Articol","Cod de bare","Denumire","Cantitate","Preț","Reducere %","Preț final","Sumă fără reducere","Sumă cu reducere","Plată"].concat(REMOTE ? ["Vânzător"] : [])];
+  const rows = [["Nr. bon","Ora","Articol","Cod de bare","Denumire","Cantitate","Preț","Reducere %","Preț final","Sumă fără reducere","Sumă cu reducere","Plată"].concat(REMOTE ? ["Casa"] : [])];
   r.list.forEach(s => s.items.forEach(i => rows.push([s.no, new Date(s.date).toLocaleTimeString("ro-RO"), i.sku||"", i.code, i.name, i.qty, i.price, i.disc||0, i.unit ?? i.price, r2(i.price*i.qty), Math.round((i.unit ?? i.price)*100)*i.qty/100, payText(s)].concat(REMOTE ? [s.seller || ""] : []))));
   const ws3 = XLSX.utils.aoa_to_sheet(rows); ws3["!cols"] = [{wch:8},{wch:10},{wch:12},{wch:16},{wch:36}];
   XLSX.utils.book_append_sheet(wb, ws3, "Bonuri");
@@ -1057,13 +1035,17 @@ async function askPay(){
 const activeSales = () => sales.filter(s => !s.deleted);
 async function deleteSale(no){
   const s = sales.find(x => String(x.no) === String(no)); if (!s || s.deleted) return;
-  if (REMOTE && !isAdmin() && s.seller !== me.name){ toast("Poți elimina doar bonurile tale."); return; }
+  if (REMOTE && !adminCode && !s.client_id){ toast("Bonul nu poate fi eliminat de pe această casă."); return; }
   const ok = await ask("Elimini bonul nr. " + s.no + "?", `${new Date(s.date).toLocaleString("ro-RO")} · <b>${fmt(s.total)}</b><div class="muted" style="margin-top:6px">Bonul dispare din istoric și din rapoarte. Rămâne vizibil la „Arată bonurile eliminate”.</div>`, "Elimină", true);
   if (!ok) return;
   if (REMOTE){
-    const {error} = await sb.rpc("delete_sale", {p_id:s.no});
-    if (error){ toast("Bonul nu a fost eliminat: " + (isNetErr(error) ? "fără internet, încearcă din nou." : error.message)); return; }
-    s.deletedBy = me.name; cacheSales();
+    try{
+      if (adminCode) await rpc("admin_delete_sale", {admin:adminCode, p_id:s.no, who:deviceName()});
+      else await rpc("delete_own_sale", {cid:s.client_id, who:deviceName()});
+    }catch(err){ toast("Bonul nu a fost eliminat: " + (isNetErr(err) ? "fără internet, încearcă din nou." : err.message)); return; }
+    s.deletedBy = deviceName();
+    const d = deviceSales().find(x => x.client_id && x.client_id === s.client_id);
+    if (d) saveDeviceSale({...d, deleted:new Date().toISOString(), deletedBy:s.deletedBy});
   }
   s.deleted = new Date().toISOString(); saveSales();
   renderHistory(); renderReport();
@@ -1216,16 +1198,16 @@ if ("serviceWorker" in navigator && (location.protocol === "https:" || location.
 (async () => {
   if (await openSharedReceipt()) return;
   if (!REMOTE){ showTab("sell"); return; }
-  await loadMe(); renderUser();
-  if (me) loadSalesCache();
+  renderUser();
+  allSales = adminCode ? store.get("pos.cache.all", null) : null; mergeSales();
   showTab("sell"); renderCatInfo();
-  if (me){ refreshCatalog(true); await loadSalesRemote(); flushPending(); renderHistory(); renderReport(); }
-  // Nomenclatorul se actualizează la 5 minute, vânzările altor case la 2 minute (cât e deschis Raportul sau Istoricul).
-  setInterval(() => { if (me && document.visibilityState === "visible") refreshCatalog(true); }, 5*60*1000);
-  setInterval(() => { if (me && document.visibilityState === "visible" && (currentTab === "report" || currentTab === "history"))
+  refreshCatalog(true); await loadSalesRemote(); flushPending(); renderHistory(); renderReport();
+  // Nomenclatorul se actualizează la 5 minute; vânzările tuturor caselor la 2 minute (administrator, cât e deschis Raportul sau Istoricul).
+  setInterval(() => { if (document.visibilityState === "visible") refreshCatalog(true); }, 5*60*1000);
+  setInterval(() => { if (adminCode && document.visibilityState === "visible" && (currentTab === "report" || currentTab === "history"))
     loadSalesRemote().then(() => { renderHistory(); renderReport(); }); }, 2*60*1000);
   setInterval(flushPending, 30*1000);
-  window.addEventListener("online", () => { flushPending(); if (me) refreshCatalog(true); });
+  window.addEventListener("online", () => { flushPending(); refreshCatalog(true); });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") flushPending(); });
 })();
 </script>
