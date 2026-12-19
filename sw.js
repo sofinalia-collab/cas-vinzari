@@ -1,6 +1,6 @@
 // Service worker: păstrează aplicația pe dispozitiv ca să se deschidă și fără internet.
 // VERSION se completează de build.py din conținutul fișierelor; o versiune nouă publicată se instalează singură.
-const VERSION = "b297974b3f50";
+const VERSION = "a4706d909e34";
 const CACHE = "casa-" + VERSION;
 const FILES = ["./index.html", "./config.js", "./manifest.webmanifest", "./vendor/supabase-js-2.118.0.min.js", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon.png"];
 

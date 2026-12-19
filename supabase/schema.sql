@@ -4,7 +4,7 @@
 
 -- ============ TABELE ============
 
--- Nomenclatorul: îl încarcă administratorul din Excel; îl citește oricine (modul „Verificare preț”).
+-- Nomenclatorul: îl încarcă administratorul din Excel; îl văd doar utilizatorii logați.
 create table if not exists public.products (
   code        text primary key,                       -- cod de bare
   sku         text not null default '',               -- articol
@@ -28,13 +28,24 @@ create table if not exists public.sales (
   created_at   timestamptz not null default now(),
   seller_id    uuid not null default auth.uid() references auth.users,
   seller_name  text,
-  pay          text not null check (pay in ('numerar','card')),
+  pay          text not null,            -- numerar / card / mixt
+  cash         numeric(12,2),            -- la plata mixtă: partea în numerar (restul pe card)
   gross        numeric(12,2) not null,   -- sumă fără reducere
   discount     numeric(12,2) not null,   -- reducere
   total        numeric(12,2) not null,   -- sumă cu reducere
   items        jsonb not null            -- produsele din bon
 );
+-- Coloane adăugate în decembrie 2026 (pentru bazele create cu varianta din noiembrie).
+alter table public.sales add column if not exists cash       numeric(12,2);
+alter table public.sales add column if not exists client_id  uuid;          -- id dat de dispozitiv: aceeași vânzare trimisă de 2 ori se salvează o singură dată
+alter table public.sales add column if not exists deleted_at timestamptz;   -- bon eliminat (rămâne în bază, iese din rapoarte)
+alter table public.sales add column if not exists deleted_by text;
+alter table public.sales drop constraint if exists sales_pay_check;
+alter table public.sales add constraint sales_pay_check check (pay in ('numerar','card','mixt'));
+alter table public.sales drop constraint if exists sales_cash_check;
+alter table public.sales add constraint sales_cash_check check (pay <> 'mixt' or (cash > 0 and cash < total));
 create index if not exists sales_created_at_idx on public.sales (created_at);
+create unique index if not exists sales_client_id_idx on public.sales (client_id);
 
 -- ============ FUNCȚII AJUTĂTOARE ============
 
@@ -61,16 +72,18 @@ create trigger on_auth_user_created after insert on auth.users
   for each row execute function public.handle_new_user();
 
 -- La fiecare vânzare: vânzătorul e cel logat (nu se poate falsifica), ora e a serverului
--- (sau ora vânzării făcute offline, dacă e din ultimele 7 zile).
+-- (sau ora vânzării făcute fără internet, dacă e din ultimele 31 de zile).
 create or replace function public.sales_before_insert() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
   new.seller_id := auth.uid();
   new.seller_name := (select name from public.profiles where id = auth.uid());
   if new.created_at is null or new.created_at > now() + interval '5 minutes'
-     or new.created_at < now() - interval '7 days' then
+     or new.created_at < now() - interval '31 days' then
     new.created_at := now();
   end if;
+  new.deleted_at := null; new.deleted_by := null;
+  if new.pay <> 'mixt' then new.cash := null; end if;
   return new;
 end $$;
 drop trigger if exists sales_bi on public.sales;
@@ -100,6 +113,23 @@ begin
   return n;
 end $$;
 
+-- Eliminarea unui bon greșit: nu se șterge, se marchează „eliminat” și iese din rapoarte.
+-- Vânzătorul își poate elimina doar bonurile lui, administratorul pe oricare.
+create or replace function public.delete_sale(p_id bigint) returns boolean
+language plpgsql security definer set search_path = public as $$
+declare n integer;
+begin
+  update public.sales
+     set deleted_at = now(), deleted_by = (select name from public.profiles where id = auth.uid())
+   where id = p_id and deleted_at is null
+     and (public.is_admin() or (seller_id = auth.uid() and public.is_seller()));
+  get diagnostics n = row_count;
+  if n = 0 then
+    raise exception 'Bonul nu poate fi eliminat (nu există, e deja eliminat sau nu e al tău)';
+  end if;
+  return true;
+end $$;
+
 -- ============ REGULI DE ACCES (RLS) ============
 
 alter table public.products enable row level security;
@@ -107,7 +137,8 @@ alter table public.profiles enable row level security;
 alter table public.sales    enable row level security;
 
 drop policy if exists "produse: citire publica" on public.products;
-create policy "produse: citire publica" on public.products for select using (true);
+drop policy if exists "produse: citire logati" on public.products;
+create policy "produse: citire logati" on public.products for select to authenticated using (public.is_seller());
 drop policy if exists "produse: admin adauga" on public.products;
 create policy "produse: admin adauga" on public.products for insert to authenticated with check (public.is_admin());
 drop policy if exists "produse: admin modifica" on public.products;
@@ -127,10 +158,13 @@ create policy "vanzari: ale mele sau admin" on public.sales for select to authen
 
 -- Drepturi pentru API (anon = fără login, authenticated = logat).
 grant usage on schema public to anon, authenticated;
-grant select on public.products to anon, authenticated;
+revoke all on public.products from anon;
+grant select on public.products to authenticated;
 grant insert, update, delete on public.products to authenticated;
 grant select, update on public.profiles to authenticated;
 grant select, insert on public.sales to authenticated;
 revoke execute on function public.load_products(jsonb, boolean) from public, anon;
 grant execute on function public.load_products(jsonb, boolean) to authenticated;
+revoke execute on function public.delete_sale(bigint) from public, anon;
+grant execute on function public.delete_sale(bigint) to authenticated;
 grant execute on function public.is_admin(), public.is_seller() to anon, authenticated;

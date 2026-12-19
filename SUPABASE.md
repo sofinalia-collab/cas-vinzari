@@ -2,6 +2,10 @@
 
 Durează aproximativ 15 minute și se face o singură dată.
 
+Cu baza centrală, nomenclatorul încărcat o dată apare pe toate calculatoarele și telefoanele, iar raportul adună vânzările tuturor caselor. Fiecare dispozitiv intră o singură dată cu utilizator și parolă și rămâne conectat. Vânzările merg și fără internet: se salvează pe dispozitiv și se trimit singure când revine conexiunea (sus scrie „sincronizat” sau „N netrimise”). Coșurile amânate rămân pe dispozitivul pe care au fost amânate.
+
+**Dacă proiectul există deja** (cum e `gfyhoefmuyarivucbwom`): sari peste pasul 1. Proiectele gratuite nefolosite o săptămână sunt puse pe pauză de Supabase; dacă vezi „Paused”, apasă **Resume project** și așteaptă câteva minute. Cât timp aplicația e folosită zilnic, proiectul nu se mai oprește.
+
 ## 1. Creează proiectul
 1. Intră pe https://supabase.com și apasă **Start your project**. Te poți înregistra cu contul GitHub.
 2. **New project**:
@@ -14,6 +18,8 @@ Durează aproximativ 15 minute și se face o singură dată.
 1. În meniul din stânga: **SQL Editor**, apoi **New query**.
 2. Deschide [supabase/schema.sql](supabase/schema.sql), apasă **Copy raw file**, lipește tot conținutul în editor și apasă **Run**.
 3. Trebuie să apară „Success. No rows returned”.
+
+Fișierul se poate rula din nou oricând (de exemplu după o actualizare a aplicației): păstrează produsele, utilizatorii și vânzările.
 
 ## 3. Oprește înregistrarea liberă (important)
 **Authentication → Sign In / Providers → Email**: dezactivează **Allow new users to sign up** și salvează.
@@ -45,8 +51,9 @@ Aceste două valori sunt făcute să fie publice: accesul e controlat de regulil
 ## Cine ce poate face
 | | Fără login | Vânzător | Administrator |
 |---|---|---|---|
-| Verificare preț (denumire, articol, preț) | da | da | da |
+| Vede nomenclatorul și prețurile | nu | da | da |
 | Înregistrare vânzări | nu | da | da |
-| Vede vânzările | nu | doar ale lui | toate |
+| Vede vânzările și raportul | nu | doar ale lui | toate casele, pe vânzători |
 | Încarcă / modifică nomenclatorul | nu | nu | da |
-| Modifică sau șterge vânzări | nu | nu | nu (doar din Supabase) |
+| Elimină un bon greșit (rămâne vizibil ca „eliminat”) | nu | doar ale lui | oricare |
+| Modifică sumele unei vânzări | nu | nu | nu |
