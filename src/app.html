@@ -68,6 +68,8 @@ td.n,th.n{text-align:right;white-space:nowrap}
 .hidden{display:none!important}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:20;display:flex;align-items:flex-start;justify-content:center;padding:24px 16px;overflow:auto}
 .modal-box{background:var(--card);color:var(--ink);border-radius:12px;padding:18px;width:100%;max-width:380px;box-shadow:0 10px 40px rgba(0,0,0,.3)}
+.held-it{border:1px solid var(--line);border-radius:8px;padding:10px;margin-bottom:8px}
+.held-it .hd{display:flex;justify-content:space-between;gap:8px;font-weight:600}
 .rc{font-family:ui-monospace,"Cascadia Mono",Consolas,monospace;font-size:14px}
 .rc h3{text-align:center;margin:0 0 2px;font-size:16px}
 .rc .c{text-align:center;color:var(--muted);font-size:12px}
@@ -182,6 +184,10 @@ tr.deleted td:last-child{text-decoration:none}
       <label>Numerar primit <input id="mix-cash" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00"></label>
       <div>Pe card: <b id="mix-card">—</b></div>
     </div>
+    <div class="row" style="margin-bottom:10px">
+      <button class="b ghost" id="cart-hold" type="button" style="flex:1" disabled>⏸ Amână coșul</button>
+      <button class="b ghost" id="held-open" type="button" style="flex:1" disabled>📋 Amânate (<span id="held-count">0</span>)</button>
+    </div>
     <div class="row">
       <button class="b red" id="cart-clear" type="button">Golește</button>
       <button class="b big" id="cart-pay" type="button" disabled>Încasează</button>
@@ -273,6 +279,15 @@ tr.deleted td:last-child{text-decoration:none}
       <button class="b ghost" id="ask-no" type="button" style="flex:1">Nu (Esc)</button>
       <button class="b" id="ask-yes" type="button" style="flex:1">Da (Enter)</button>
     </div>
+  </div>
+</div>
+
+<!-- COȘURI AMÂNATE -->
+<div id="held-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="held-title">
+  <div class="modal-box" style="max-width:460px">
+    <h3 id="held-title" style="margin:0 0 10px;font-size:20px">Coșuri amânate</h3>
+    <div id="held-list"></div>
+    <button class="b ghost" id="held-close" type="button" style="width:100%;margin-top:12px">Închide (Esc)</button>
   </div>
 </div>
 
@@ -559,7 +574,7 @@ document.addEventListener("keyup", e => { if (e.key === "Alt" || /^F\d{1,2}$/.te
 // Dacă focusul nu e în câmp (ex. după un clic), prindem totuși scanarea de la tastatură.
 let kbBuf = "", kbLast = 0;
 document.addEventListener("keydown", e => {
-  if (!scanActive() || !$("#receipt-modal").classList.contains("hidden")) return;
+  if (!scanActive() || !$("#receipt-modal").classList.contains("hidden") || !$("#held-modal").classList.contains("hidden")) return;
   const t = e.target;
   if (t === $("#scan-input") || ["INPUT","SELECT","TEXTAREA"].includes(t.tagName)) return;
   const now = Date.now();
@@ -593,6 +608,7 @@ function renderCart(){
   $("#cart-total").textContent = fmt(total);
   $("#cart-empty").classList.toggle("hidden", cart.length > 0);
   $("#cart-pay").disabled = !cart.length;
+  $("#cart-hold").disabled = !cart.length;
   updateMix();
 }
 $("#cart-clear").onclick = () => { cart = []; renderCart(); $("#scan-msg").className = "msg"; };
@@ -627,6 +643,63 @@ function payChoice(total){
 // Cât s-a încasat în numerar și cât pe card la un bon.
 const paySplit = s => s.pay === "mixt" ? {numerar:s.cash, card:r2(s.total - s.cash)} : {[s.pay]:s.total};
 const payText = s => s.pay === "mixt" ? `Mixt: numerar ${fmt(s.cash)} + card ${fmt(r2(s.total - s.cash))}` : (s.pay === "card" ? "Card" : "Numerar");
+
+// ---------- coșuri amânate ----------
+// Clientul a scanat produsele, dar plătește mai târziu: coșul se pune deoparte (pe acest dispozitiv)
+// și se deschide din listă când revine. Nu intră în raport până nu e încasat.
+let held = store.get("pos.held", []);
+const saveHeld = () => { store.set("pos.held", held); $("#held-count").textContent = held.length; $("#held-open").disabled = !held.length; };
+function holdCart(){
+  if (!cart.length) return null;
+  const n = store.get("pos.heldSeq", 0) + 1; store.set("pos.heldSeq", n);
+  const h = {id:"A" + n, date:new Date().toISOString(), items:cart.map(l => ({...l}))};
+  held.push(h); saveHeld();
+  cart = []; setPay("numerar"); renderCart();
+  return h;
+}
+const heldTotal = h => h.items.reduce((t,l) => t + Math.round(l.unit*100)*l.qty, 0) / 100;
+$("#cart-hold").onclick = () => {
+  const h = holdCart(); if (!h) return;
+  msg($("#scan-msg"), "Coșul a fost amânat (" + h.id + ") · " + fmt(heldTotal(h)) + ". Îl găsești la „Amânate”.", true);
+  $("#scan-input").focus();
+};
+function renderHeld(){
+  $("#held-list").innerHTML = held.slice().reverse().map(h => `<div class="held-it">
+      <div class="hd"><span>${esc(h.id)} · ${new Date(h.date).toLocaleString("ro-RO", {day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit"})}</span><span>${fmt(heldTotal(h))}</span></div>
+      <div class="muted" style="margin:4px 0 8px">${h.items.reduce((a,l) => a + l.qty, 0)} buc.: ${h.items.map(l => esc(l.name) + " ×" + l.qty).join(", ")}</div>
+      <div class="row"><button class="b red" type="button" data-held-del="${esc(h.id)}">Șterge</button><button class="b" type="button" style="flex:1" data-held-load="${esc(h.id)}">Deschide în coș</button></div>
+    </div>`).join("") || `<div class="empty">Niciun coș amânat.</div>`;
+  $("#held-list").querySelectorAll("[data-held-load]").forEach(b => b.onclick = () => loadHeld(b.dataset.heldLoad));
+  $("#held-list").querySelectorAll("[data-held-del]").forEach(b => b.onclick = () => deleteHeld(b.dataset.heldDel));
+}
+const closeHeld = () => { $("#held-modal").classList.add("hidden"); $("#scan-input").focus(); };
+$("#held-open").onclick = () => { renderHeld(); $("#held-modal").classList.remove("hidden"); $("#held-close").focus(); };
+$("#held-close").onclick = closeHeld;
+$("#held-modal").addEventListener("click", e => { if (e.target.id === "held-modal") closeHeld(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !askOpen() && !$("#held-modal").classList.contains("hidden")) closeHeld(); });
+async function loadHeld(id){
+  const h = held.find(x => x.id === id); if (!h) return;
+  let note = "";
+  if (cart.length){
+    $("#held-modal").classList.add("hidden");
+    const ok = await ask("Coșul curent nu e gol", "Îl amânăm și pe el și deschidem " + esc(h.id) + "?", "Da, amână-l");
+    if (!ok){ $("#held-modal").classList.remove("hidden"); return; }
+    note = " Coșul de dinainte a fost amânat (" + holdCart().id + ").";
+  }
+  held = held.filter(x => x !== h); saveHeld();
+  cart = h.items.map(l => ({...l})); renderCart();
+  $("#held-modal").classList.add("hidden");
+  msg($("#scan-msg"), "S-a deschis coșul amânat " + h.id + " · " + fmt(heldTotal(h)) + "." + note, true);
+  $("#scan-input").focus();
+}
+async function deleteHeld(id){
+  const h = held.find(x => x.id === id); if (!h) return;
+  $("#held-modal").classList.add("hidden");
+  const ok = await ask("Ștergi coșul amânat " + h.id + "?", `${h.items.reduce((a,l) => a + l.qty, 0)} buc. · <b>${fmt(heldTotal(h))}</b><div class="muted" style="margin-top:6px">Produsele nu se vând, coșul dispare din listă.</div>`, "Șterge", true);
+  if (ok){ held = held.filter(x => x !== h); saveHeld(); }
+  if (held.length){ renderHeld(); $("#held-modal").classList.remove("hidden"); } else $("#scan-input").focus();
+}
+saveHeld();
 $("#cart-pay").onclick = async () => {
   if (!cart.length) return;
   const t = cartTotals();
