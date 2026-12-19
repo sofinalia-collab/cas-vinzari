@@ -16,8 +16,11 @@ Prețurile și vânzările nu se salvează niciodată în acest repository publi
 - Coș: sumă fără reducere, reducere, sumă cu reducere; plată numerar/card.
 - Raport zilnic pe fiecare zi, cu export Excel (Rezumat, Pe produse, Bonuri). Istoric și export CSV.
 
+## Fără internet
+După prima deschidere cu internet, `sw.js` (service worker) păstrează aplicația pe dispozitiv, așa că se deschide și merge fără internet. Vânzările, nomenclatorul și rapoartele stau oricum local. Când se publică o versiune nouă, ea se descarcă singură la următoarea deschidere cu internet, iar pagina se reîncarcă doar când coșul e gol.
+
 ## Construire
-`python3 build.py` inserează bibliotecile din `vendor/` în `src/app.html` și scrie `index.html` (un singur fișier, merge și offline).
+`python3 build.py` inserează bibliotecile din `vendor/` în `src/app.html` și scrie `index.html` (un singur fișier), apoi scrie `sw.js` cu lista fișierelor păstrate offline și o versiune calculată din conținutul lor. Rulează-l după orice modificare, altfel telefoanele rămân pe versiunea veche.
 
 ## Presupuneri de confirmat
 - Reducerea este în procente.

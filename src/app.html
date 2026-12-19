@@ -997,6 +997,26 @@ $("#sales-export").onclick = () => download("vanzari.csv", "nr;data;articol;cod 
   activeSales().flatMap(s => s.items.map(i => [s.no, new Date(s.date).toLocaleString("ro-RO"), i.sku||"", i.code, i.name, i.qty, String(i.price).replace(".",","), String(i.disc||0).replace(".",","), String(i.unit).replace(".",","), String(Math.round(i.price*100)*i.qty/100).replace(".",","), String(Math.round(i.unit*100)*i.qty/100).replace(".",","), s.pay].map(csvCell).join(";"))).join("\n"));
 
 renderCart(); renderProducts(); renderHistory(); renderReport(); renderCatInfo(); renderUser();
+// ---------- lucru fără internet ----------
+// sw.js păstrează aplicația pe dispozitiv. Când se publică o versiune nouă, ea se descarcă singură
+// și pagina se reîncarcă doar când coșul e gol și nu e deschis niciun bon, ca să nu se piardă o vânzare în lucru.
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")){
+  let firstInstall = !navigator.serviceWorker.controller;
+  let updateReady = false;
+  navigator.serviceWorker.register("sw.js").then(reg => {
+    setInterval(() => reg.update().catch(() => {}), 60*60*1000);
+  }).catch(() => {});
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (firstInstall){ firstInstall = false; toast("Aplicația este salvată pe acest dispozitiv și se deschide și fără internet."); return; }
+    updateReady = true;
+  });
+  setInterval(() => {
+    if (!updateReady || cart.length || !$("#receipt-modal").classList.contains("hidden")) return;
+    const a = document.activeElement;
+    if (a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA") && a.value && a.id !== "scan-input") return;
+    location.reload();
+  }, 3000);
+}
 (async () => {
   if (await openSharedReceipt()) return;
   if (!REMOTE){ showTab("sell"); return; }
