@@ -38,6 +38,9 @@ button.b{font:inherit;border:0;border-radius:8px;padding:10px 14px;background:va
 button.b.ghost{background:var(--acc2);color:var(--acc)}
 button.b.red{background:var(--warnbg);color:var(--warn)}
 button.b:disabled{opacity:.45;cursor:default}
+.paybtns{display:flex;gap:8px;flex:1}
+.pay-opt{flex:1;font:inherit;font-size:16px;font-weight:600;padding:12px 8px;border-radius:8px;border:2px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+.pay-opt.on{border-color:var(--acc);background:var(--acc);color:#fff}
 .big{font-size:18px;padding:14px 18px;width:100%}
 #video-wrap{position:relative;margin-top:10px;display:none;border-radius:10px;overflow:hidden;background:#000}
 #video-wrap.on{display:block}
@@ -164,10 +167,11 @@ tr.deleted td:last-child{text-decoration:none}
     </div>
     <div class="total"><span>Sumă cu reducere</span><span id="cart-total">0,00</span></div>
     <div class="row" style="margin-bottom:10px">
-      <select id="pay-method">
-        <option value="numerar">Numerar</option>
-        <option value="card">Card</option>
-      </select>
+      <input type="hidden" id="pay-method" value="numerar">
+      <div class="paybtns" role="group" aria-label="Metoda de plată">
+        <button type="button" class="pay-opt on" data-pay="numerar" aria-pressed="true">💵 Numerar</button>
+        <button type="button" class="pay-opt" data-pay="card" aria-pressed="false">💳 Card</button>
+      </div>
     </div>
     <div class="row">
       <button class="b red" id="cart-clear" type="button">Golește</button>
@@ -582,6 +586,11 @@ function renderCart(){
   $("#cart-pay").disabled = !cart.length;
 }
 $("#cart-clear").onclick = () => { cart = []; renderCart(); $("#scan-msg").className = "msg"; };
+function setPay(v) {
+  $("#pay-method").value = v;
+  document.querySelectorAll(".pay-opt").forEach(b => { const on = b.dataset.pay === v; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+}
+document.querySelectorAll(".pay-opt").forEach(b => b.onclick = () => { setPay(b.dataset.pay); $("#scan-input").focus(); });
 $("#cart-pay").onclick = async () => {
   if (!cart.length) return;
   const t = cartTotals();
@@ -859,7 +868,7 @@ document.addEventListener("keydown", e => {
 async function askPay(){
   if (!cart.length || askOpen()) return;
   const t = cartTotals();
-  const ok = await ask("Încasăm?", `Total: <b style="font-size:22px">${fmt(t.total)}</b><div class="muted">${cart.reduce((a,l) => a + l.qty, 0)} produse · plată: ${esc($("#pay-method").value)}</div>`, "Încasează");
+  const ok = await ask("Încasăm?", `Total: <b style="font-size:22px">${fmt(t.total)}</b><div class="muted">${cart.reduce((a,l) => a + l.qty, 0)} produse · plată: ${$("#pay-method").value === "card" ? "Card" : "Numerar"}</div>`, "Încasează");
   if (ok) $("#cart-pay").click(); else $("#scan-input").focus();
 }
 
