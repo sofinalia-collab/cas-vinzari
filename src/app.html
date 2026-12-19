@@ -41,6 +41,10 @@ button.b:disabled{opacity:.45;cursor:default}
 .paybtns{display:flex;gap:8px;flex:1}
 .pay-opt{flex:1;font:inherit;font-size:16px;font-weight:600;padding:12px 8px;border-radius:8px;border:2px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
 .pay-opt.on{border-color:var(--acc);background:var(--acc);color:#fff}
+.mix{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;margin-bottom:10px;padding:10px 12px;border-radius:8px;background:var(--acc2)}
+.mix label{display:flex;gap:8px;align-items:center;font-weight:600}
+.mix input{width:110px;font:inherit;font-size:18px;padding:8px 10px;border:2px solid var(--acc);border-radius:8px;background:var(--card);color:var(--ink);text-align:right}
+.mix b{font-size:18px}
 .big{font-size:18px;padding:14px 18px;width:100%}
 #video-wrap{position:relative;margin-top:10px;display:none;border-radius:10px;overflow:hidden;background:#000}
 #video-wrap.on{display:block}
@@ -171,7 +175,12 @@ tr.deleted td:last-child{text-decoration:none}
       <div class="paybtns" role="group" aria-label="Metoda de plată">
         <button type="button" class="pay-opt on" data-pay="numerar" aria-pressed="true">💵 Numerar</button>
         <button type="button" class="pay-opt" data-pay="card" aria-pressed="false">💳 Card</button>
+        <button type="button" class="pay-opt" data-pay="mixt" aria-pressed="false">💵+💳 Mixt</button>
       </div>
+    </div>
+    <div id="mix-box" class="mix hidden">
+      <label>Numerar primit <input id="mix-cash" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00"></label>
+      <div>Pe card: <b id="mix-card">—</b></div>
     </div>
     <div class="row">
       <button class="b red" id="cart-clear" type="button">Golește</button>
@@ -584,35 +593,63 @@ function renderCart(){
   $("#cart-total").textContent = fmt(total);
   $("#cart-empty").classList.toggle("hidden", cart.length > 0);
   $("#cart-pay").disabled = !cart.length;
+  updateMix();
 }
 $("#cart-clear").onclick = () => { cart = []; renderCart(); $("#scan-msg").className = "msg"; };
 function setPay(v) {
   $("#pay-method").value = v;
   document.querySelectorAll(".pay-opt").forEach(b => { const on = b.dataset.pay === v; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+  $("#mix-box").classList.toggle("hidden", v !== "mixt");
+  if (v !== "mixt") $("#mix-cash").value = "";
+  updateMix();
 }
-document.querySelectorAll(".pay-opt").forEach(b => b.onclick = () => { setPay(b.dataset.pay); $("#scan-input").focus(); });
+document.querySelectorAll(".pay-opt").forEach(b => b.onclick = () => { setPay(b.dataset.pay); $(b.dataset.pay === "mixt" ? "#mix-cash" : "#scan-input").focus(); });
+// Plată mixtă: se introduce numerarul primit, restul (total − numerar) trece pe card.
+const mixCash = () => { const v = parseFloat($("#mix-cash").value.replace(/\s/g, "").replace(",", ".")); return isFinite(v) ? r2(v) : NaN; };
+function updateMix(){
+  if ($("#pay-method").value !== "mixt") return;
+  const c = mixCash(), t = cartTotals().total;
+  $("#mix-card").textContent = isFinite(c) && c > 0 && c < t ? fmt(r2(t - c)) : "—";
+}
+$("#mix-cash").addEventListener("input", updateMix);
+$("#mix-cash").addEventListener("keydown", e => { if (e.key === "Enter"){ e.preventDefault(); askPay(); } });
+// Verifică plata înainte de încasare; întoarce {pay, cash?} sau null (cu mesaj de eroare).
+function payChoice(total){
+  const pay = $("#pay-method").value;
+  if (pay !== "mixt") return {pay};
+  const c = mixCash();
+  if (!(c > 0 && c < total)){
+    msg($("#scan-msg"), "Plată mixtă: introdu suma primită în numerar (mai mare de 0 și mai mică decât totalul " + fmt(total) + ").", false); beep(false);
+    $("#mix-cash").focus(); $("#mix-cash").select(); return null;
+  }
+  return {pay, cash:c};
+}
+// Cât s-a încasat în numerar și cât pe card la un bon.
+const paySplit = s => s.pay === "mixt" ? {numerar:s.cash, card:r2(s.total - s.cash)} : {[s.pay]:s.total};
+const payText = s => s.pay === "mixt" ? `Mixt: numerar ${fmt(s.cash)} + card ${fmt(r2(s.total - s.cash))}` : (s.pay === "card" ? "Card" : "Numerar");
 $("#cart-pay").onclick = async () => {
   if (!cart.length) return;
   const t = cartTotals();
-  const sale = {date:new Date().toISOString(), pay:$("#pay-method").value, items:cart.map(l => ({...l})), gross:t.gross, discount:t.disc, total:t.total};
+  const pc = payChoice(t.total); if (!pc) return;
+  const sale = {date:new Date().toISOString(), ...pc, items:cart.map(l => ({...l})), gross:t.gross, discount:t.disc, total:t.total};
   if (!REMOTE){
     sale.no = (sales.reduce((m,s) => Math.max(m, +s.no || 0), 0)) + 1;
     sales.push(sale); saveSales();
-    cart = []; renderCart();
-    msg($("#scan-msg"), "Vânzarea nr. " + sale.no + " a fost înregistrată · " + fmt(sale.total), true);
+    cart = []; if (sale.pay === "mixt") setPay("numerar"); renderCart();
+    msg($("#scan-msg"), "Vânzarea nr. " + sale.no + " a fost înregistrată · " + fmt(sale.total) + (sale.pay === "mixt" ? " · " + payText(sale) : ""), true);
     beep(true); $("#scan-input").focus(); return;
   }
   $("#cart-pay").disabled = true;
   try{
     const saved = await insertSale(sale);
-    sales.push(saved); cart = []; renderCart();
+    sales.push(saved); cart = []; if (sale.pay === "mixt") setPay("numerar"); renderCart();
     msg($("#scan-msg"), "Vânzarea nr. " + saved.no + " a fost înregistrată · " + fmt(saved.total), true); beep(true);
   }catch(e){
     if (isNetErr(e)){
       const n = store.get("pos.pendingSeq", 0) + 1; store.set("pos.pendingSeq", n);
       sale.no = "L" + n;
       store.set("pos.pending", pendingList().concat([sale]));
-      sales.push({...sale, pending:true, seller:me ? me.name : ""}); cart = []; renderCart();
+      sales.push({...sale, pending:true, seller:me ? me.name : ""}); cart = []; if (sale.pay === "mixt") setPay("numerar"); renderCart();
       msg($("#scan-msg"), "Fără internet: vânzarea e salvată pe telefon (" + sale.no + ") și se trimite automat când revine conexiunea · " + fmt(sale.total), true); beep(true);
     } else {
       msg($("#scan-msg"), "Vânzarea NU a fost înregistrată: " + e.message, false); beep(false);
@@ -796,7 +833,7 @@ function dayReport(key){
   let gross = 0, total = 0;
   list.forEach(s => {
     gross += Math.round((s.gross ?? s.total)*100); total += Math.round(s.total*100);
-    pay[s.pay] = (pay[s.pay] || 0) + Math.round(s.total*100);
+    Object.entries(paySplit(s)).forEach(([k,v]) => pay[k] = (pay[k] || 0) + Math.round(v*100));
     s.items.forEach(i => {
       const p = byProd[i.code] || (byProd[i.code] = {sku:i.sku||"", code:i.code, name:i.name, qty:0, gross:0, net:0});
       p.qty += i.qty; p.gross += Math.round(i.price*100)*i.qty; p.net += Math.round((i.unit ?? i.price)*100)*i.qty;
@@ -834,7 +871,7 @@ $("#rep-xlsx").onclick = () => {
   ws2["!cols"] = [{wch:12},{wch:16},{wch:36},{wch:10},{wch:18},{wch:12},{wch:18}];
   XLSX.utils.book_append_sheet(wb, ws2, "Pe produse");
   const rows = [["Nr. bon","Ora","Articol","Cod de bare","Denumire","Cantitate","Preț","Reducere %","Preț final","Sumă fără reducere","Sumă cu reducere","Plată"]];
-  r.list.forEach(s => s.items.forEach(i => rows.push([s.no, new Date(s.date).toLocaleTimeString("ro-RO"), i.sku||"", i.code, i.name, i.qty, i.price, i.disc||0, i.unit ?? i.price, r2(i.price*i.qty), Math.round((i.unit ?? i.price)*100)*i.qty/100, s.pay])));
+  r.list.forEach(s => s.items.forEach(i => rows.push([s.no, new Date(s.date).toLocaleTimeString("ro-RO"), i.sku||"", i.code, i.name, i.qty, i.price, i.disc||0, i.unit ?? i.price, r2(i.price*i.qty), Math.round((i.unit ?? i.price)*100)*i.qty/100, payText(s)])));
   const ws3 = XLSX.utils.aoa_to_sheet(rows); ws3["!cols"] = [{wch:8},{wch:10},{wch:12},{wch:16},{wch:36}];
   XLSX.utils.book_append_sheet(wb, ws3, "Bonuri");
   saveFile("raport-vanzari-" + r.key + ".xlsx", new Blob([XLSX.write(wb, {bookType:"xlsx", type:"array"})]));
@@ -868,7 +905,8 @@ document.addEventListener("keydown", e => {
 async function askPay(){
   if (!cart.length || askOpen()) return;
   const t = cartTotals();
-  const ok = await ask("Încasăm?", `Total: <b style="font-size:22px">${fmt(t.total)}</b><div class="muted">${cart.reduce((a,l) => a + l.qty, 0)} produse · plată: ${$("#pay-method").value === "card" ? "Card" : "Numerar"}</div>`, "Încasează");
+  const pc = payChoice(t.total); if (!pc) return;
+  const ok = await ask("Încasăm?", `Total: <b style="font-size:22px">${fmt(t.total)}</b><div class="muted">${cart.reduce((a,l) => a + l.qty, 0)} produse · plată: ${esc(payText({...pc, total:t.total}))}</div>`, "Încasează");
   if (ok) $("#cart-pay").click(); else $("#scan-input").focus();
 }
 
@@ -911,7 +949,9 @@ function renderReceipt(s){
     <div class="ln"><span>Reducere</span><span>−${fmt(s.discount || 0)}</span></div>
     <hr>
     <div class="ln tot"><span>TOTAL</span><span>${fmt(s.total)}</span></div>
-    <div class="ln"><span>Plată</span><span>${esc(s.pay)}</span></div></div>`;
+    ${s.pay === "mixt" ? `<div class="ln"><span>Plată</span><span>Mixt</span></div>
+    <div class="ln"><span>Numerar</span><span>${fmt(s.cash)}</span></div>
+    <div class="ln"><span>Card</span><span>${fmt(r2(s.total - s.cash))}</span></div>` : `<div class="ln"><span>Plată</span><span>${esc(payText(s))}</span></div>`}</div>`;
   $("#receipt-modal").classList.remove("hidden");
   $("#rc-close").focus();
 }
@@ -921,11 +961,12 @@ let shownSale = null;
 const b64u = bytes => { let s = ""; bytes.forEach(b => s += String.fromCharCode(b)); return btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,""); };
 const unb64u = str => { const s = atob(str.replace(/-/g,"+").replace(/_/g,"/")); return Uint8Array.from(s, c => c.charCodeAt(0)); };
 async function pipeBytes(bytes, stream){ return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer()); }
-// Format compact: [nr, timp (secunde, baza 36), plată 0/1, [[denumire, articol, cod, cant., preț în bani, reducere %], ...]].
+// Format compact: [nr, timp (secunde, baza 36), plată 0/1/2 (numerar/card/mixt), [[denumire, articol, cod, cant., preț în bani, reducere %], ...]].
 // Sumele se recalculează la deschidere, la fel ca în aplicație.
 async function encodeSale(s){
-  const o = [s.no, Math.floor(new Date(s.date).getTime()/1000).toString(36), s.pay === "card" ? 1 : 0,
+  const o = [s.no, Math.floor(new Date(s.date).getTime()/1000).toString(36), s.pay === "mixt" ? 2 : s.pay === "card" ? 1 : 0,
     s.items.map(i => { const a = [i.name, i.sku || "", i.code, i.qty, Math.round(i.price*100)]; if (i.disc) a.push(i.disc); return a; })];
+  if (s.pay === "mixt") o.push(Math.round(s.cash*100));   // la mixt: numerarul, în bani
   const raw = new TextEncoder().encode(JSON.stringify(o));
   if (window.CompressionStream){ try{ return "y" + b64u(await pipeBytes(raw, new CompressionStream("deflate-raw"))); }catch(e){} }
   return "x" + b64u(raw);
@@ -938,7 +979,7 @@ async function decodeSale(str){
     const items = o[3].map(a => { const p = {name:a[0], sku:a[1], code:a[2], qty:a[3], price:a[4]/100, disc:a[5] || 0}; p.unit = finalPrice(p); return p; });
     const gross = items.reduce((t,i) => t + Math.round(i.price*100)*i.qty, 0) / 100;
     const total = items.reduce((t,i) => t + Math.round(i.unit*100)*i.qty, 0) / 100;
-    return {no:o[0], date:new Date(parseInt(o[1], 36)*1000).toISOString(), pay:o[2] ? "card" : "numerar", items, gross, total, discount:r2(gross - total)};
+    return {no:o[0], date:new Date(parseInt(o[1], 36)*1000).toISOString(), pay:o[2] === 2 ? "mixt" : o[2] ? "card" : "numerar", cash:o[2] === 2 ? o[4]/100 : undefined, items, gross, total, discount:r2(gross - total)};
   }
   return {no:o.n, date:o.d, pay:o.p, gross:o.g, discount:o.x, total:o.t,   // linkuri vechi
     items:o.i.map(a => ({name:a[0], sku:a[1], code:a[2], qty:a[3], price:a[4], disc:a[5], unit:a[6]}))};
@@ -996,14 +1037,14 @@ function renderHistory(){
   const showDel = $("#show-deleted").checked;
   const rows = sales.filter(s => showDel || !s.deleted);
   $("#hist-body").innerHTML = rows.slice().sort((a,b) => new Date(b.date) - new Date(a.date)).map(s => `<tr${s.deleted ? ' class="deleted"' : ""}><td>${esc(s.no)}${s.deleted ? `<div class="muted">eliminat</div>` : ""}${s.pending ? `<div class="muted">netrimis</div>` : ""}</td><td>${new Date(s.date).toLocaleString("ro-RO")}${s.seller && isAdmin() ? `<div class="muted">${esc(s.seller)}</div>` : ""}</td>
-    <td>${s.items.map(i => esc(i.name) + " ×" + i.qty).join(", ")}</td><td>${esc(s.pay)}</td><td class="n">${s.items.reduce((a,i) => a + i.qty, 0)}${s.items.length > 1 ? `<div class="muted">${s.items.length} poziții</div>` : ""}</td><td class="n">${fmt(s.gross ?? s.total)}</td><td class="n">${fmt(s.discount || 0)}</td><td class="n"><b>${fmt(s.total)}</b></td><td class="n"><button class="b ghost" style="padding:6px 10px" data-bon="${esc(s.no)}">Vezi bon</button>${s.deleted || s.pending ? "" : ` <button class="b red" style="padding:6px 10px" data-del-bon="${esc(s.no)}">Elimină</button>`}</td></tr>`).join("");
+    <td>${s.items.map(i => esc(i.name) + " ×" + i.qty).join(", ")}</td><td>${esc(payText(s))}</td><td class="n">${s.items.reduce((a,i) => a + i.qty, 0)}${s.items.length > 1 ? `<div class="muted">${s.items.length} poziții</div>` : ""}</td><td class="n">${fmt(s.gross ?? s.total)}</td><td class="n">${fmt(s.discount || 0)}</td><td class="n"><b>${fmt(s.total)}</b></td><td class="n"><button class="b ghost" style="padding:6px 10px" data-bon="${esc(s.no)}">Vezi bon</button>${s.deleted || s.pending ? "" : ` <button class="b red" style="padding:6px 10px" data-del-bon="${esc(s.no)}">Elimină</button>`}</td></tr>`).join("");
   $("#hist-body").querySelectorAll("[data-bon]").forEach(b => b.onclick = () => showReceipt(b.dataset.bon));
   $("#hist-body").querySelectorAll("[data-del-bon]").forEach(b => b.onclick = () => deleteSale(b.dataset.delBon));
   $("#hist-empty").classList.toggle("hidden", rows.length > 0);
 }
 $("#show-deleted").onchange = renderHistory;
 $("#sales-export").onclick = () => download("vanzari.csv", "nr;data;articol;cod de bare;denumire;cantitate;pret;reducere %;pret final;suma fara reducere;suma cu reducere;plata\n" +
-  activeSales().flatMap(s => s.items.map(i => [s.no, new Date(s.date).toLocaleString("ro-RO"), i.sku||"", i.code, i.name, i.qty, String(i.price).replace(".",","), String(i.disc||0).replace(".",","), String(i.unit).replace(".",","), String(Math.round(i.price*100)*i.qty/100).replace(".",","), String(Math.round(i.unit*100)*i.qty/100).replace(".",","), s.pay].map(csvCell).join(";"))).join("\n"));
+  activeSales().flatMap(s => s.items.map(i => [s.no, new Date(s.date).toLocaleString("ro-RO"), i.sku||"", i.code, i.name, i.qty, String(i.price).replace(".",","), String(i.disc||0).replace(".",","), String(i.unit).replace(".",","), String(Math.round(i.price*100)*i.qty/100).replace(".",","), String(Math.round(i.unit*100)*i.qty/100).replace(".",","), payText(s)].map(csvCell).join(";"))).join("\n"));
 
 renderCart(); renderProducts(); renderHistory(); renderReport(); renderCatInfo(); renderUser();
 // ---------- lucru fără internet ----------
