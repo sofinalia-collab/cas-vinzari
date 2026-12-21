@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Bon</title>
+<!-- bon.html - bonul trimis clientului ca link (?b=...). Datele bonului sunt în link, comprimate;
+     pagina doar le decodează și le afișează. Nu citește nimic de pe server și nu are acces la bază. -->
+<style>
+:root{--bg:#f5f6f4;--card:#fff;--ink:#1d2421;--muted:#6b7570}
+@media (prefers-color-scheme:dark){:root{--bg:#121614;--card:#1b201e;--ink:#e8ece9;--muted:#9aa49f}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:24px 16px}
+.box{background:var(--card);border-radius:12px;padding:18px;max-width:380px;margin:0 auto;box-shadow:0 4px 20px rgba(0,0,0,.08)}
+.rc{font-family:ui-monospace,"Cascadia Mono",Consolas,monospace;font-size:14px}
+.rc h3{text-align:center;margin:0 0 2px;font-size:16px}
+.rc .c{text-align:center;color:var(--muted);font-size:12px}
+.rc hr{border:0;border-top:1px dashed var(--muted);margin:10px 0}
+.rc .it{margin:8px 0}
+.rc .ln{display:flex;justify-content:space-between;gap:10px}
+.rc .sub{color:var(--muted);font-size:12px}
+.rc .tot{font-weight:700;font-size:17px}
+button{font:inherit;border:0;border-radius:8px;padding:10px 14px;background:#e8f3ef;color:#1f6f5c;cursor:pointer;width:100%;margin-top:14px}
+@media print{body{background:none;padding:0}.box{box-shadow:none}button{display:none}}
+</style>
+</head>
+<body>
+<div class="box"><div id="receipt" class="rc"></div><button type="button" onclick="window.print()">Tipărește</button></div>
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const fmt = n => n.toLocaleString("ro-RO",{minimumFractionDigits:2,maximumFractionDigits:2});
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const r2 = x => Math.round(x*100)/100;
+const finalPrice = p => Math.round(p.price * (100 - (p.disc || 0))) / 100;
+const unb64u = str => { const s = atob(str.replace(/-/g,"+").replace(/_/g,"/")); return Uint8Array.from(s, c => c.charCodeAt(0)); };
+async function pipeBytes(bytes, stream){ return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer()); }
+// Același format ca în aplicație (index.php): [nr, timp în secunde baza 36, plată 0/1/2, [[denumire, articol, cod, cant., preț în bani, reducere %]], numerar la mixt]
+async function decodeSale(str){
+  let bytes = unb64u(str.slice(1));
+  if (str[0] === "z" || str[0] === "y") bytes = await pipeBytes(bytes, new DecompressionStream("deflate-raw"));
+  const o = JSON.parse(new TextDecoder().decode(bytes));
+  if (str[0] === "y" || str[0] === "x"){
+    const items = o[3].map(a => { const p = {name:a[0], sku:a[1], code:a[2], qty:a[3], price:a[4]/100, disc:a[5] || 0}; p.unit = finalPrice(p); return p; });
+    const gross = items.reduce((t,i) => t + Math.round(i.price*100)*i.qty, 0) / 100;
+    const total = items.reduce((t,i) => t + Math.round(i.unit*100)*i.qty, 0) / 100;
+    return {no:o[0], date:new Date(parseInt(o[1], 36)*1000).toISOString(), pay:o[2] === 2 ? "mixt" : o[2] ? "card" : "numerar", cash:o[2] === 2 ? o[4]/100 : undefined, items, gross, total, discount:r2(gross - total)};
+  }
+  return {no:o.n, date:o.d, pay:o.p, gross:o.g, discount:o.x, total:o.t,
+    items:o.i.map(a => ({name:a[0], sku:a[1], code:a[2], qty:a[3], price:a[4], disc:a[5], unit:a[6]}))};
+}
+function sharedCode(){
+  const q = new URLSearchParams(location.search);
+  let v = q.get("b") || q.get("bon");
+  if (!v){ let h = location.hash; try{ h = decodeURIComponent(h); }catch(e){} const m = h.match(/^#(?:b|bon)=(.*)$/s); if (m) v = m[1]; }
+  return v == null ? null : v.replace(/[^A-Za-z0-9_-]/g, "");
+}
+function render(s){
+  const items = s.items.map(i => {
+    const unit = i.unit ?? i.price, gross = Math.round(i.price*100)*i.qty/100, net = Math.round(unit*100)*i.qty/100;
+    return `<div class="it"><div>${esc(i.name)}</div>
+      <div class="sub">${i.sku ? "art. " + esc(i.sku) + " · " : ""}${esc(i.code)}</div>
+      <div class="ln"><span>${i.qty} × ${fmt(i.price)}</span><span>${fmt(gross)}</span></div>
+      ${i.disc ? `<div class="ln sub"><span>Reducere ${i.disc}%</span><span>−${fmt(r2(gross - net))}</span></div>` : ""}
+      ${i.disc ? `<div class="ln"><span>Cu reducere</span><span>${fmt(net)}</span></div>` : ""}</div>`;
+  }).join("");
+  const qty = s.items.reduce((a,i) => a + i.qty, 0);
+  const pay = s.pay === "mixt" ? `<div class="ln"><span>Plată</span><span>Mixt</span></div><div class="ln"><span>Numerar</span><span>${fmt(s.cash)}</span></div><div class="ln"><span>Card</span><span>${fmt(r2(s.total - s.cash))}</span></div>`
+    : `<div class="ln"><span>Plată</span><span>${s.pay === "card" ? "Card" : "Numerar"}</span></div>`;
+  document.title = "Bon nr. " + s.no;
+  $("#receipt").innerHTML = `<h3>Bon nr. ${esc(s.no)}</h3><div class="c">${new Date(s.date).toLocaleString("ro-RO")}</div><hr>${items}<hr>
+    <div class="ln"><span>Produse</span><span>${qty} buc. (${s.items.length} poziții)</span></div>
+    <div class="ln"><span>Sumă fără reducere</span><span>${fmt(s.gross ?? s.total)}</span></div>
+    <div class="ln"><span>Reducere</span><span>−${fmt(s.discount || 0)}</span></div><hr>
+    <div class="ln tot"><span>TOTAL</span><span>${fmt(s.total)}</span></div>${pay}`;
+}
+(async () => {
+  const code = sharedCode();
+  try{ if (!code || !/^[xyzj]/.test(code)) throw new Error("cod"); render(await decodeSale(code)); }
+  catch(e){ $("#receipt").innerHTML = `<h3>Bonul nu poate fi deschis</h3><div class="c">Linkul este incomplet sau deteriorat.</div>`; }
+})();
+</script>
+</body>
+</html>
