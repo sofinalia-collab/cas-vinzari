@@ -1,5 +1,5 @@
 <?php require __DIR__ . '/auth.php';
-// vanzari.php - aplicația de vânzări (sursa: casa/src/vanzari.html în repository; nu se editează aici).
+// index.php - aplicația de vânzări (sursa: casa/src/vanzari.html în repository; nu se editează aici).
 header('X-Casa-App: 1');            // vanzari_sw.js salvează pentru lucrul offline doar paginile cu acest antet
 header('Cache-Control: no-cache');
 ?>
@@ -472,14 +472,14 @@ function renderUser(){
 let wantedTab = "sell";
 function relogin(){
   if (navigator.onLine === false){ toast("Fără internet. Intrarea se poate face când revine conexiunea; vânzările rămân salvate pe dispozitiv."); return; }
-  location.href = "vanzari.php";
+  location.href = "./";
 }
 $("#relogin-btn").onclick = relogin;
 async function logout(){
   const n = pendingList().length;
   if (n && !await ask("Sunt " + n + " vânzări netrimise", "Ele rămân salvate pe acest dispozitiv și se trimit la următoarea intrare a aceluiași utilizator. Ieși oricum?", "Ieși", true)) return;
   store.set("pos.me", null);
-  location.href = "vanzari.php?logout=1";
+  location.href = "./?logout=1";
 }
 
 // ---------- tab-uri ----------
@@ -1146,7 +1146,7 @@ renderCart(); renderProducts(); renderHistory(); renderReport(); renderCatInfo()
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")){
   let firstInstall = !navigator.serviceWorker.controller;
   let updateReady = false;
-  navigator.serviceWorker.register("vanzari_sw.js", {scope:"./vanzari"}).then(reg => {
+  navigator.serviceWorker.register("vanzari_sw.js", {scope:"./"}).then(reg => {
     setInterval(() => reg.update().catch(() => {}), 60*60*1000);
   }).catch(() => {});
   navigator.serviceWorker.addEventListener("controllerchange", () => {

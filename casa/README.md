@@ -10,7 +10,7 @@ pe telefon/calculator rămân doar copia nomenclatorului, coada vânzărilor net
 |---|---|
 | `auth.php` | Intrarea comună pentru toate paginile casa (utilizator + parolă, „ține-mă minte” 60 de zile). Primul cont creat devine administrator. |
 | `utilizatori.php` | Conturile (doar administratorul): cont nou, parolă, rol, dezactivare. |
-| `vanzari.php` | Aplicația (sursa: `src/vanzari.html`). |
+| `index.php` | Aplicația, pagina principală (https://casa.sofinalia.md/) (sursa: `src/vanzari.html`). |
 | `vanzari_api.php` | Datele aplicației (JSON). |
 | `vanzari_sw.js` | Service worker: aplicația se deschide și fără internet. |
 | `vanzari_manifest.json`, `vanzari_icon192.png`, `vanzari_icon512.png`, `vanzari_apple.png` | Instalare pe ecranul telefonului. |

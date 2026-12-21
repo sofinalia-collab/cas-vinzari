@@ -92,7 +92,7 @@ th{font-size:12px;color:var(--muted)}.off td{color:var(--muted)}.muted{color:var
 form.i{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0}
 .ok{background:var(--acc2);color:var(--acc);padding:10px;border-radius:8px}.err{background:var(--warnbg);color:var(--warn);padding:10px;border-radius:8px}
 </style></head><body>
-<header><h1>Utilizatori</h1><a href="vanzari.php">Vânzări</a><span><?= $h($me['name']) ?></span><a href="?logout=1">Ieșire</a></header>
+<header><h1>Utilizatori</h1><a href="./">Vânzări</a><span><?= $h($me['name']) ?></span><a href="?logout=1">Ieșire</a></header>
 <main>
 <?php if ($msg): ?><div class="ok"><?= $h($msg) ?></div><?php endif; ?>
 <?php if ($err): ?><div class="err"><?= $h($err) ?></div><?php endif; ?>

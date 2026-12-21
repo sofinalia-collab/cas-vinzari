@@ -1,13 +1,18 @@
 // vanzari_sw.js - păstrează aplicația de vânzări pe dispozitiv, ca să se deschidă și fără internet.
-// Lucrează doar pentru adresele care încep cu /vanzari (înregistrat cu scope "./vanzari"); alte pagini casa nu sunt atinse.
-// - vanzari.php: întâi rețeaua (ca să se vadă intrarea și versiunea nouă), iar fără rețea copia salvată.
+// Aplicația e pagina principală (index.php, deschisă ca https://casa.sofinalia.md/). Service worker-ul răspunde doar
+// pentru pagina principală și fișierele aplicației; celelalte pagini casa trec direct la server, neatinse.
+// - pagina principală: întâi rețeaua (ca să se vadă intrarea și versiunea nouă), iar fără rețea copia salvată.
 //   Se salvează doar pagina aplicației (antetul X-Casa-App: 1), niciodată formularul de intrare.
 // - vanzari_api.php: mereu direct la server, nimic nu se salvează aici (coada de vânzări e în aplicație).
 // - iconițe, manifest, bibliotecile de pe cdn.jsdelivr.net: din copia salvată.
 // VERSION se completează de build.py; o versiune nouă se instalează singură.
-const VERSION = "1ac3b0602153";
+const VERSION = "680fd387c1f5";
 const CACHE = "vanzari-" + VERSION;
-const APP = new URL("vanzari.php", self.registration.scope).href;
+const APP = new URL("index.php", self.registration.scope).href;
+const ROOT = new URL("./", self.registration.scope).pathname;
+const isAppPage = url => url.pathname === ROOT || url.pathname === ROOT + "index.php";
+// Înregistrarea veche (când aplicația era vanzari.php, scope /vanzari) se scoate singură.
+if (!self.registration.scope.endsWith("/")) self.registration.unregister();
 const STATIC = ["vanzari_manifest.json", "vanzari_icon192.png", "vanzari_icon512.png", "vanzari_apple.png"].map(f => new URL(f, self.registration.scope).href);
 const CDN = ["https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js", "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"];
 const isApp = r => r && r.ok && r.headers.get("X-Casa-App") === "1";
@@ -46,7 +51,7 @@ self.addEventListener("fetch", e => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin === location.origin && url.pathname.endsWith("/vanzari_api.php")) return;
-  if (req.mode === "navigate" && url.origin === location.origin && url.pathname.endsWith("/vanzari.php")){
+  if (req.mode === "navigate" && url.origin === location.origin && isAppPage(url)){
     const net = fetch(req).then(async r => {
       if (isApp(r)) await (await caches.open(CACHE)).put(APP, r.clone());
       return r;
