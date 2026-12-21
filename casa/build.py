@@ -18,7 +18,7 @@ php = ("<?php require __DIR__ . '/auth.php';\n"
        "?>\n") + app
 (out / "index.php").write_text(php, encoding="utf-8")
 
-for f in ["auth.php", "vanzari_api.php", "utilizatori.php", "bon.html", "vanzari_manifest.json",
+for f in ["auth.php", "vanzari_api.php", "vanzari_preturi.php", "utilizatori.php", "bon.html", "vanzari_manifest.json",
           "vanzari_icon192.png", "vanzari_icon512.png", "vanzari_apple.png"]:
     shutil.copyfile(src / f, out / f)
 

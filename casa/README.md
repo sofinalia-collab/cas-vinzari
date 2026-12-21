@@ -12,6 +12,7 @@ pe telefon/calculator rămân doar copia nomenclatorului, coada vânzărilor net
 | `utilizatori.php` | Conturile (doar administratorul): cont nou, parolă, rol, dezactivare. |
 | `index.php` | Aplicația, pagina principală (https://casa.sofinalia.md/) (sursa: `src/vanzari.html`). |
 | `vanzari_api.php` | Datele aplicației (JSON). |
+| `vanzari_preturi.php` | Prețurile articolului pe cosmeticshop.md și myskin.md (fila Preț). Citește bazele site-urilor; are nevoie de dreptul SELECT dat de IT (vezi mai jos). |
 | `vanzari_sw.js` | Service worker: aplicația se deschide și fără internet. |
 | `vanzari_manifest.json`, `vanzari_icon192.png`, `vanzari_icon512.png`, `vanzari_apple.png` | Instalare pe ecranul telefonului. |
 | `bon.html` | Bonul trimis clientului ca link. Datele sunt în link; pagina nu citește nimic de pe server. |
@@ -33,3 +34,14 @@ Tabelele sunt create prin conectorul MCP (`schema.sql` e doar evidența lor): `d
 - **administrator** (`admin`): încarcă nomenclatorul, vede toate vânzările (90 de zile în aplicație), elimină bonuri (logic: `deleted_at`), gestionează conturile.
 
 Bibliotecile ZXing 0.21.3 și SheetJS 0.18.5 se încarcă de pe cdn.jsdelivr.net (cu verificare `integrity`) și se păstrează pe dispozitiv de service worker.
+
+## Prețuri pe site-uri (fila Preț)
+La scanarea codului de bare sau la scrierea articolului, fila **Preț** arată sub prețul casei prețul de pe cosmeticshop.md și myskin.md:
+prețul de acum, prețul întreg tăiat, dacă se poate comanda și diferența față de casă.
+- Site-urile nu au coduri de bare. Legătura e prin **articol** (articolul din 1C = `vendor_code` pe site, la produs sau la variație).
+  Codul de bare se transformă în articol prin nomenclatorul casei, deci nomenclatorul trebuie să aibă articolul real din 1C.
+- Un articol care lipsește din nomenclator se caută direct pe site-uri.
+- Bazele site-urilor (`beautystore_cosmetic`, `beautystore_myskin`) sunt pe același server MySQL ca baza casa. Utilizatorul bazei casa
+  are nevoie de `SELECT` pe `db_catalog_products`, `db_catalog_products_variations`, `db_catalog_products_attributes_elements` din ambele baze
+  (îl dă IT). Până atunci aplicația scrie „fără acces la baza site-ului”.
+- Doar online; nimic nu se scrie în bazele site-urilor.
