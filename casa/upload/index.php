@@ -243,7 +243,9 @@ tr.deleted td:last-child{text-decoration:none}
     <div class="row" style="flex-wrap:wrap;margin-bottom:12px">
       <input type="date" id="rep-date" style="max-width:200px">
       <button class="b" id="rep-xlsx" type="button">Descarcă raportul Excel</button>
+      <button class="b ghost" id="rep-mail" type="button">✉️ Trimite pe mail</button>
     </div>
+    <div id="rep-msg" class="msg" role="status" style="margin-bottom:12px"></div>
     <div id="rep-kpi" class="kpis"></div>
     <div class="scroll" style="margin-top:12px"><table>
       <thead><tr><th>Articol</th><th>Cod de bare</th><th>Denumire</th><th class="n">Cant.</th><th class="n">Fără reducere</th><th class="n">Reducere</th><th class="n">Cu reducere</th></tr></thead>
@@ -1011,6 +1013,7 @@ function dayReport(key){
   Object.keys(pay).forEach(k => pay[k] /= 100);
   return {key, list, prods, pay, gross:gross/100, total:total/100, disc:(gross-total)/100};
 }
+let mailing = false;
 function renderReport(){
   const inp = $("#rep-date");
   if (!inp.value) inp.value = dayKey(new Date().toISOString());
@@ -1023,13 +1026,13 @@ function renderReport(){
   $("#rep-body").innerHTML = r.prods.map(p => `<tr><td>${esc(p.sku)}</td><td>${esc(p.code)}</td><td>${esc(p.name)}</td><td class="n">${p.qty}</td><td class="n">${fmt(p.gross)}</td><td class="n">${fmt(p.disc)}</td><td class="n">${fmt(p.net)}</td></tr>`).join("");
   $("#rep-empty").classList.toggle("hidden", r.list.length > 0);
   $("#rep-xlsx").disabled = !r.list.length;
+  $("#rep-mail").disabled = !r.list.length || mailing;
   const keys = [...new Set(activeSales().map(s => dayKey(s.date)))].sort().reverse();
   $("#days-body").innerHTML = keys.map(k => { const d = dayReport(k); return `<tr data-k="${k}"><td>${dayLabel(k)}</td><td class="n">${d.list.length}</td><td class="n">${fmt(d.gross)}</td><td class="n">${fmt(d.disc)}</td><td class="n"><b>${fmt(d.total)}</b></td></tr>`; }).join("") || `<tr><td colspan="5" class="empty">Nicio vânzare încă.</td></tr>`;
   $("#days-body").querySelectorAll("tr[data-k]").forEach(tr => tr.onclick = () => { inp.value = tr.dataset.k; renderReport(); window.scrollTo({top:0, behavior:"smooth"}); });
 }
-$("#rep-date").onchange = renderReport;
-$("#rep-xlsx").onclick = () => {
-  const r = dayReport($("#rep-date").value);
+$("#rep-date").onchange = () => { $("#rep-msg").className = "msg"; renderReport(); };
+function reportWorkbook(r){
   const wb = XLSX.utils.book_new();
   const sum = [["Raport de vânzări", dayLabel(r.key)], [], ["Vânzări (bonuri)", r.list.length], ["Sumă fără reducere", r.gross], ["Reduceri", r2(r.disc)], ["Sumă cu reducere (încasat)", r.total], []]
     .concat(Object.entries(r.pay).map(([k,v]) => ["Încasat " + k, v]));
@@ -1042,7 +1045,34 @@ $("#rep-xlsx").onclick = () => {
   r.list.forEach(s => s.items.forEach(i => rows.push([s.no, new Date(s.date).toLocaleTimeString("ro-RO"), i.sku||"", i.code, i.name, i.qty, i.price, i.disc||0, i.unit ?? i.price, r2(i.price*i.qty), Math.round((i.unit ?? i.price)*100)*i.qty/100, payText(s)])));
   const ws3 = XLSX.utils.aoa_to_sheet(rows); ws3["!cols"] = [{wch:8},{wch:10},{wch:12},{wch:16},{wch:36}];
   XLSX.utils.book_append_sheet(wb, ws3, "Bonuri");
-  saveFile("raport-vanzari-" + r.key + ".xlsx", new Blob([XLSX.write(wb, {bookType:"xlsx", type:"array"})]));
+  return wb;
+}
+$("#rep-xlsx").onclick = () => {
+  const r = dayReport($("#rep-date").value);
+  saveFile("raport-vanzari-" + r.key + ".xlsx", new Blob([XLSX.write(reportWorkbook(r), {bookType:"xlsx", type:"array"})]));
+};
+
+// ---------- raportul pe mail ----------
+// Mailul îl trimite serverul (vanzari_api.php), doar la adresa fixată în baza casa. Îl pot trimite și vânzătorii.
+$("#rep-mail").onclick = async () => {
+  if (mailing) return;
+  const key = $("#rep-date").value, box = $("#rep-msg");
+  mailing = true; $("#rep-mail").disabled = true; box.className = "msg";
+  try{
+    const to = (await api("report_emails")).emails;
+    if (!to.length){ msg(box, "Adresa la care pleacă raportul nu e setată pe server.", false); return; }
+    // raportul trimis trebuie să fie complet: întâi pleacă bonurile din coadă, apoi se citesc vânzările de pe server
+    await flushPending();
+    await loadSalesRemote(); renderHistory(); renderReport();
+    const r = dayReport(key);
+    if (r.list.some(s => s.pending)){ msg(box, "Ziua are bonuri care nu au ajuns încă pe server. Raportul se poate trimite după ce ajung.", false); return; }
+    if (!r.list.length){ msg(box, "Nicio vânzare în ziua aleasă.", false); return; }
+    if (!await ask("Trimiți raportul din " + dayLabel(key) + "?", `Bonuri: ${r.list.length} · <b>${fmt(r.total)}</b><div class="muted" style="margin-top:6px">Pleacă la: ${esc(to.join(", "))}</div>`, "Trimite")) return;
+    msg(box, "Se trimite…", true);
+    const j = await api("report_send", {day:key, count:r.list.length, total:r.total, xlsx:XLSX.write(reportWorkbook(r), {bookType:"xlsx", type:"base64"})}, 60000);
+    msg(box, "Raportul din " + dayLabel(key) + " a plecat la: " + j.to.join(", ") + ". Dacă nu apare în câteva minute, verifică și în Spam.", true);
+  }catch(e){ msg(box, "Raportul nu a fost trimis: " + e.message + ". Îl poți descărca și trimite manual.", false); }
+  finally{ mailing = false; renderReport(); }
 };
 
 // ---------- confirmare (Enter = Da, Esc = Nu) ----------

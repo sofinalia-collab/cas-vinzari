@@ -8,13 +8,17 @@ require __DIR__ . '/auth.php';
 //   GET  ?a=sales           vânzările din ultimele 90 de zile (administratorul: toate; vânzătorul: ale lui)
 //   POST ?a=sale_add        {client_id, date, pay, cash, items:[...]} - de câte ori s-ar trimite, se înregistrează o singură dată
 //   POST ?a=sale_delete     (admin) {id} - eliminare logică (deleted_at), bonul rămâne în bază
-// Tabele: db_vz_products, db_vz_sales, db_vz_sale_items.
+//   GET  ?a=report_emails   adresele la care pleacă raportul zilnic
+//   POST ?a=report_send     {day, count, total, xlsx (base64)} - trimite raportul Excel al zilei, numai la adresele salvate
+// Tabele: db_vz_products, db_vz_sales, db_vz_sale_items, db_vz_settings, db_vz_mail_log.
 
 date_default_timezone_set('Europe/Chisinau');
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 
 define('VZ_SALES_DAYS', 90);
+define('VZ_MAIL_MAX_PER_HOUR', 20);       // trimiteri pe oră pentru un utilizator
+define('VZ_MAIL_MAX_BYTES', 5 * 1024 * 1024);
 
 function out(array $data, int $code = 200): never {
     http_response_code($code);
@@ -76,6 +80,24 @@ function sales_json(mysqli $db, string $where, string $types, array $params): ar
     }
     return array_values($sales);
 }
+
+// ---------- raportul pe mail ----------
+function setting(mysqli $db, string $name): string {
+    $st = $db->prepare('SELECT value FROM db_vz_settings WHERE name = ?');
+    $st->bind_param('s', $name);
+    $st->execute();
+    return (string)($st->get_result()->fetch_row()[0] ?? '');
+}
+// Destinatarul e fix: setarea report_emails din db_vz_settings (nu se schimbă din aplicație și nu se scrie în cod).
+function report_emails(mysqli $db): array { return array_values(array_filter(explode(',', setting($db, 'report_emails')))); }
+// Expeditorul: setarea mail_from din db_vz_settings; dacă lipsește, noreply@<domeniul paginii>.
+function mail_from(mysqli $db): string {
+    $f = setting($db, 'mail_from');
+    if ($f === '') $f = 'noreply@' . preg_replace('/:\d+$/', '', (string)($_SERVER['HTTP_HOST'] ?? ''));
+    if (!filter_var($f, FILTER_VALIDATE_EMAIL)) fail('adresa expeditorului e greșită (setarea mail_from)', 500);
+    return $f;
+}
+function ro_money(float $x): string { return number_format($x, 2, ',', '.'); }
 
 switch ($a) {
 
@@ -227,6 +249,80 @@ case 'sale_delete':
     $r = $st->get_result()->fetch_assoc();
     if (!$r || !$r['deleted_at']) fail('bonul nu există', 404);
     out(['deleted' => (new DateTime($r['deleted_at']))->format(DATE_ATOM)]);
+
+case 'report_emails':
+    out(['emails' => report_emails($db)]);
+
+case 'report_send':
+    if (!$isPost) fail('metodă greșită', 405);
+    $b = body();
+    $day = DateTimeImmutable::createFromFormat('!Y-m-d', str($b['day'] ?? '', 10));
+    if (!$day || $day->format('Y-m-d') !== ($b['day'] ?? '')) fail('ziua raportului e greșită');
+    $xlsx = is_string($b['xlsx'] ?? null) ? base64_decode($b['xlsx'], true) : false;
+    if ($xlsx === false || !str_starts_with($xlsx, "PK\x03\x04")) fail('fișierul Excel e greșit');
+    if (strlen($xlsx) > VZ_MAIL_MAX_BYTES) fail('fișierul Excel e prea mare');
+    $to = report_emails($db);
+    if (!$to) fail('nu e setată nicio adresă de mail pentru raport');
+
+    // Sumele din textul mesajului se citesc din bază, nu din ce trimite dispozitivul; vânzătorul trimite doar vânzările lui.
+    $isAdmin = $user['role'] === 'admin'; $uid = $user['id'];
+    $from = $day->format('Y-m-d 00:00:00'); $till = $day->modify('+1 day')->format('Y-m-d 00:00:00');
+    $st = $db->prepare('SELECT COUNT(*) AS n, COALESCE(SUM(gross),0) AS gross, COALESCE(SUM(discount),0) AS discount, COALESCE(SUM(total),0) AS total,
+        COALESCE(SUM(cash),0) AS cash, COALESCE(SUM(card),0) AS card FROM db_vz_sales
+        WHERE sold_at >= ? AND sold_at < ? AND deleted_at IS NULL AND (? = 1 OR user_id = ?)');
+    $all = $isAdmin ? 1 : 0;
+    $st->bind_param('ssii', $from, $till, $all, $uid);
+    $st->execute();
+    $t = $st->get_result()->fetch_assoc();
+    if ((int)$t['n'] === 0) fail('nicio vânzare în ziua aleasă');
+    if ((int)$t['n'] !== (int)($b['count'] ?? -1) || cents((float)$t['total']) !== cents(num($b['total'] ?? null) ?? -1.0))
+        fail('vânzările s-au schimbat între timp; apasă încă o dată', 409);
+
+    $st = $db->prepare('SELECT COUNT(*) FROM db_vz_mail_log WHERE user_id = ? AND created > NOW() - INTERVAL 1 HOUR');
+    $st->bind_param('i', $uid);
+    $st->execute();
+    if ((int)$st->get_result()->fetch_row()[0] >= VZ_MAIL_MAX_PER_HOUR) fail('prea multe trimiteri într-o oră; încearcă mai târziu', 429);
+
+    $dayRo = $day->format('d.m.Y');
+    $who = $isAdmin ? 'toți vânzătorii' : preg_replace('/[\x00-\x1F\x7F]+/', ' ', $user['name']);
+    $subject = 'Raport de vânzări ' . $dayRo . ' - ' . $who;
+    $text = "Raport de vânzări pentru $dayRo ($who)\n\n"
+        . 'Vânzări (bonuri): ' . (int)$t['n'] . "\n"
+        . 'Sumă fără reducere: ' . ro_money((float)$t['gross']) . "\n"
+        . 'Reduceri: ' . ro_money((float)$t['discount']) . "\n"
+        . 'Sumă cu reducere (încasat): ' . ro_money((float)$t['total']) . "\n"
+        . 'Încasat numerar: ' . ro_money((float)$t['cash']) . "\n"
+        . 'Încasat card: ' . ro_money((float)$t['card']) . "\n\n"
+        . 'Detaliile sunt în fișierul Excel atașat.' . "\n"
+        . 'Trimis din Casa de vânzări de ' . $user['name'] . ', ' . date('d.m.Y H:i') . ".\n";
+    $sender = mail_from($db);
+    $file = 'raport-vanzari-' . $day->format('Y-m-d') . '.xlsx';
+    $bd = 'vz' . bin2hex(random_bytes(12));
+    $headers = [
+        'From' => mb_encode_mimeheader('Casa de vânzări', 'UTF-8', 'B') . " <$sender>",
+        'MIME-Version' => '1.0',
+        'Content-Type' => "multipart/mixed; boundary=\"$bd\"",
+    ];
+    $mime = "--$bd\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . chunk_split(base64_encode($text))
+        . "--$bd\r\nContent-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet; name=\"$file\"\r\n"
+        . "Content-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename=\"$file\"\r\n\r\n" . chunk_split(base64_encode($xlsx))
+        . "--$bd--\r\n";
+    $ok = false; $why = '';
+    if (!function_exists('mail')) $why = 'funcția mail() e oprită';
+    else {
+        error_clear_last();
+        $ok = @mail(implode(', ', $to), mb_encode_mimeheader($subject, 'UTF-8', 'B', "\r\n", 9), $mime, $headers, '-f' . $sender);
+        if (!$ok) $why = error_get_last()['message'] ?? 'mail() a întors false';
+    }
+    $toS = implode(', ', $to); $okI = $ok ? 1 : 0; $dayS = $day->format('Y-m-d'); $whyS = mb_substr($why, 0, 255);
+    $st = $db->prepare('INSERT INTO db_vz_mail_log (user_id, report_day, recipients, ok, error) VALUES (?, ?, ?, ?, ?)');
+    $st->bind_param('issis', $uid, $dayS, $toS, $okI, $whyS);
+    $st->execute();
+    if (!$ok) {
+        error_log('vanzari_api report_send: ' . $why);
+        fail('serverul nu a putut trimite mailul', 500);
+    }
+    out(['to' => $to]);
 
 default:
     fail('acțiune necunoscută', 404);

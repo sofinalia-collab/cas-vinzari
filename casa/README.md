@@ -21,7 +21,7 @@ pe telefon/calculator rămân doar copia nomenclatorului, coada vânzărilor net
 
 ## Bază
 Tabelele sunt create prin conectorul MCP (`schema.sql` e doar evidența lor): `db_users`, `db_auth_tokens`, `db_auth_log`,
-`db_vz_products`, `db_vz_sales`, `db_vz_sale_items`. Orele sunt ora Moldovei.
+`db_vz_products`, `db_vz_sales`, `db_vz_sale_items`, `db_vz_settings`, `db_vz_mail_log`. Orele sunt ora Moldovei.
 
 ## Fără internet
 - Orice vânzare se salvează întâi pe dispozitiv (coada `pos.pending`), apoi se trimite. Fără internet sau cu sesiunea expirată rămâne în coadă
@@ -34,6 +34,14 @@ Tabelele sunt create prin conectorul MCP (`schema.sql` e doar evidența lor): `d
 - **administrator** (`admin`): încarcă nomenclatorul, vede toate vânzările (90 de zile în aplicație), elimină bonuri (logic: `deleted_at`), gestionează conturile.
 
 Bibliotecile ZXing 0.21.3 și SheetJS 0.18.5 se încarcă de pe cdn.jsdelivr.net (cu verificare `integrity`) și se păstrează pe dispozitiv de service worker.
+
+## Raportul pe mail (fila Raport)
+- Butonul „Trimite pe mail” trimite același fișier Excel ca „Descarcă raportul Excel”, prin `mail()` din PHP (`?a=report_send`).
+- Adresa destinatarului e fixă: rândul `report_emails` din `db_vz_settings` (se schimbă doar prin MCP; nu se scrie în repository, care e public).
+  Trimit și administratorul (toate vânzările), și vânzătorii (doar vânzările lor).
+- Sumele din textul mesajului se citesc din bază. Dacă nu coincid cu raportul de pe dispozitiv, mailul nu pleacă.
+- Expeditorul e `noreply@<domeniul paginii>`; se poate schimba cu rândul `mail_from` din `db_vz_settings`, fără modificări în cod.
+- Fiecare încercare se scrie în `db_vz_mail_log` (`ok` = serverul a preluat mesajul, nu că a ajuns în căsuță). Cel mult 20 pe oră de un utilizator.
 
 ## Prețuri pe site-uri (fila Preț)
 La scanarea codului de bare sau la scrierea articolului, fila **Preț** arată sub prețul casei prețul de pe cosmeticshop.md și myskin.md:
