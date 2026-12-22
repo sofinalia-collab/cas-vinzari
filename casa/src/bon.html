@@ -21,7 +21,23 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-app
 .rc .sub{color:var(--muted);font-size:12px}
 .rc .tot{font-weight:700;font-size:17px}
 button{font:inherit;border:0;border-radius:8px;padding:10px 14px;background:#e8f3ef;color:#1f6f5c;cursor:pointer;width:100%;margin-top:14px}
-@media print{body{background:none;padding:0}.box{box-shadow:none}button{display:none}}
+/* Tipărire pe rolă de 58 mm (TP-POS58): zona tipăribilă e 48 mm. margin:0 scoate și antetul/subsolul adăugat de Chrome.
+   Bonul are cel mult 48 mm și stă centrat, deci iese întreg și dacă driverul declară hârtia de 48 mm, și dacă o declară de 58 mm. */
+@page{margin:0}
+@media print{
+  html,body{background:#fff;margin:0;padding:0;min-height:0}
+  button{display:none}
+  .box{display:block;box-sizing:border-box;width:100%;max-width:48mm;margin:0 auto;padding:1mm 1mm 4mm;border-radius:0;box-shadow:none;background:#fff}
+  .rc{font-family:Arial,"Liberation Sans",sans-serif;font-size:12px;line-height:1.25;color:#000;font-variant-numeric:tabular-nums}
+  .rc,.rc *{overflow-wrap:anywhere}
+  .rc h3{font-size:14px}
+  .rc .c,.rc .sub{color:#000;font-size:11px}
+  .rc hr{border-top-color:#000;margin:5px 0}
+  .rc .it{margin:5px 0;break-inside:avoid}
+  .rc .ln{gap:6px;break-inside:avoid}
+  .rc .ln>span:last-child{white-space:nowrap;flex:none}
+  .rc .tot{font-size:16px}
+}
 </style>
 </head>
 <body>
@@ -59,7 +75,7 @@ function render(s){
   const items = s.items.map(i => {
     const unit = i.unit ?? i.price, gross = Math.round(i.price*100)*i.qty/100, net = Math.round(unit*100)*i.qty/100;
     return `<div class="it"><div>${esc(i.name)}</div>
-      <div class="sub">${i.sku ? "art. " + esc(i.sku) + " · " : ""}${esc(i.code)}</div>
+      <div class="sub">${i.sku && String(i.sku) !== String(i.code) ? "art. " + esc(i.sku) + " · " : ""}${esc(i.code)}</div>
       <div class="ln"><span>${i.qty} × ${fmt(i.price)}</span><span>${fmt(gross)}</span></div>
       ${i.disc ? `<div class="ln sub"><span>Reducere ${i.disc}%</span><span>−${fmt(r2(gross - net))}</span></div>` : ""}
       ${i.disc ? `<div class="ln"><span>Cu reducere</span><span>${fmt(net)}</span></div>` : ""}</div>`;

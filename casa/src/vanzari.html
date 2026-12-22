@@ -87,7 +87,24 @@ td.n,th.n{text-align:right;white-space:nowrap}
 .rc .ln{display:flex;justify-content:space-between;gap:10px}
 .rc .sub{color:var(--muted);font-size:12px}
 .rc .tot{font-weight:700;font-size:17px}
-@media print{body>*:not(#receipt-modal){display:none!important}#receipt-modal{position:static;background:none;padding:0}.modal-box{box-shadow:none;max-width:none}.no-print{display:none!important}}
+/* Tipărire pe rolă de 58 mm (TP-POS58): zona tipăribilă e 48 mm. margin:0 scoate și antetul/subsolul adăugat de Chrome.
+   Bonul are cel mult 48 mm și stă centrat, deci iese întreg și dacă driverul declară hârtia de 48 mm, și dacă o declară de 58 mm. */
+@page{margin:0}
+@media print{
+  html,body{background:#fff;margin:0;padding:0;min-height:0}
+  body>*:not(#receipt-modal),.no-print{display:none!important}
+  #receipt-modal{position:static;display:block;overflow:visible;background:none;padding:0}
+  .modal-box{display:block;box-sizing:border-box;width:100%;max-width:48mm;margin:0 auto;padding:1mm 1mm 4mm;border-radius:0;box-shadow:none;background:#fff}
+  .rc{font-family:Arial,"Liberation Sans",sans-serif;font-size:12px;line-height:1.25;color:#000;font-variant-numeric:tabular-nums}
+  .rc,.rc *{overflow-wrap:anywhere}
+  .rc h3{font-size:14px}
+  .rc .c,.rc .sub{color:#000;font-size:11px}
+  .rc hr{border-top-color:#000;margin:5px 0}
+  .rc .it{margin:5px 0;break-inside:avoid}
+  .rc .ln{gap:6px;break-inside:avoid}
+  .rc .ln>span:last-child{white-space:nowrap;flex:none}
+  .rc .tot{font-size:16px}
+}
 body.shared-view header,body.shared-view nav,body.shared-view main{display:none}
 body.shared-view .modal{position:static;background:none}
 tr.deleted td{color:var(--muted);text-decoration:line-through}
@@ -1129,7 +1146,7 @@ function renderReceipt(s){
   const items = s.items.map(i => {
     const unit = i.unit ?? i.price, gross = Math.round(i.price*100)*i.qty/100, net = Math.round(unit*100)*i.qty/100;
     return `<div class="it"><div>${esc(i.name)}</div>
-      <div class="sub">${i.sku ? "art. " + esc(i.sku) + " · " : ""}${esc(i.code)}</div>
+      <div class="sub">${i.sku && String(i.sku) !== String(i.code) ? "art. " + esc(i.sku) + " · " : ""}${esc(i.code)}</div>
       <div class="ln"><span>${i.qty} × ${fmt(i.price)}</span><span>${fmt(gross)}</span></div>
       ${i.disc ? `<div class="ln sub"><span>Reducere ${i.disc}%</span><span>−${fmt(r2(gross - net))}</span></div>` : ""}
       ${i.disc ? `<div class="ln"><span>Cu reducere</span><span>${fmt(net)}</span></div>` : ""}</div>`;
@@ -1137,7 +1154,7 @@ function renderReceipt(s){
   const qty = s.items.reduce((a,i) => a + i.qty, 0);
   $("#receipt").innerHTML = `<div class="rc">
     <h3 id="rc-title">Bon nr. ${esc(s.no)}${s.pending ? " (netrimis)" : ""}${s.deleted ? " (ELIMINAT)" : ""}</h3>
-    <div class="c">${new Date(s.date).toLocaleString("ro-RO")}${s.seller ? " · " + esc(s.seller) : ""}</div>
+    <div class="c">${new Date(s.date).toLocaleString("ro-RO")}</div>
     <hr>${items}<hr>
     <div class="ln"><span>Produse</span><span>${qty} buc. (${s.items.length} poziții)</span></div>
     <div class="ln"><span>Sumă fără reducere</span><span>${fmt(s.gross ?? s.total)}</span></div>
