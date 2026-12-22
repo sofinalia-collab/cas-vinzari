@@ -1159,7 +1159,7 @@ function renderReceipt(s){
   const qty = s.items.reduce((a,i) => a + i.qty, 0);
   $("#receipt").innerHTML = `<div class="rc">
     <h3 id="rc-title">Bon nr. ${esc(s.no)}${s.pending ? " (netrimis)" : ""}${s.deleted ? " (ELIMINAT)" : ""}</h3>
-    <div class="c">${new Date(s.date).toLocaleString("ro-RO")}${s.seller ? " · " + esc(s.seller) : ""}</div>
+    <div class="c">${new Date(s.date).toLocaleString("ro-RO")}</div>
     <hr>${items}<hr>
     <div class="ln"><span>Produse</span><span>${qty} buc. (${s.items.length} poziții)</span></div>
     <div class="ln"><span>Sumă fără reducere</span><span>${fmt(s.gross ?? s.total)}</span></div>
