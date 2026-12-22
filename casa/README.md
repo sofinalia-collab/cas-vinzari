@@ -12,7 +12,7 @@ pe telefon/calculator rămân doar copia nomenclatorului, coada vânzărilor net
 | `utilizatori.php` | Conturile (doar administratorul): cont nou, parolă, rol, dezactivare. |
 | `index.php` | Aplicația, pagina principală (https://casa.sofinalia.md/) (sursa: `src/vanzari.html`). |
 | `vanzari_api.php` | Datele aplicației (JSON). |
-| `vanzari_preturi.php` | Prețurile articolului pe cosmeticshop.md și myskin.md (fila Preț). Citește bazele site-urilor; are nevoie de dreptul SELECT dat de IT (vezi mai jos). |
+| `vanzari_preturi.php` | Prețurile articolului pe cosmeticshop.md și myskin.md (fila Preț). Citește vizualizarea `db_site_prices` (vezi mai jos). |
 | `vanzari_sw.js` | Service worker: aplicația se deschide și fără internet. |
 | `vanzari_manifest.json`, `vanzari_icon192.png`, `vanzari_icon512.png`, `vanzari_apple.png` | Instalare pe ecranul telefonului. |
 | `bon.html` | Bonul trimis clientului ca link. Datele sunt în link; pagina nu citește nimic de pe server. |
@@ -41,7 +41,8 @@ prețul de acum, prețul întreg tăiat, dacă se poate comanda și diferența f
 - Site-urile nu au coduri de bare. Legătura e prin **articol** (articolul din 1C = `vendor_code` pe site, la produs sau la variație).
   Codul de bare se transformă în articol prin nomenclatorul casei, deci nomenclatorul trebuie să aibă articolul real din 1C.
 - Un articol care lipsește din nomenclator se caută direct pe site-uri.
-- Bazele site-urilor (`beautystore_cosmetic`, `beautystore_myskin`) sunt pe același server MySQL ca baza casa. Utilizatorul bazei casa
-  are nevoie de `SELECT` pe `db_catalog_products`, `db_catalog_products_variations`, `db_catalog_products_attributes_elements` din ambele baze
-  (îl dă IT). Până atunci aplicația scrie „fără acces la baza site-ului”.
+- Sursa e vizualizarea `db_site_prices` din baza casa (făcută de IT; doar citire): site, product_id, var_id (0 = fără variație),
+  vendor_code, title_ru/ro, option_ru/ro, price, base_price, active, archive, is_in_stock, qty. Se arată toate rândurile articolului (fără archive = 1),
+  cu site-ul și opțiunea lor; „se poate comanda” = active = 1 și is_in_stock = 1.
+- Cod de bare de 12-14 cifre care lipsește din nomenclator: aplicația spune că nu e înregistrat și dă un câmp pentru articol.
 - Doar online; nimic nu se scrie în bazele site-urilor.

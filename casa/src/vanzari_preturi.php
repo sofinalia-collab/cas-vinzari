@@ -6,18 +6,15 @@ require __DIR__ . '/auth.php';
 // Site-urile nu au coduri de bare: legătura se face prin articol (vendor_code pe site = articolul din 1C).
 // Codul de bare scanat se transformă în articol în aplicație, prin nomenclatorul de pe casa (db_vz_products).
 //
-// Citește direct bazele site-urilor, care sunt pe același server MySQL ca baza casa, prin legătura casa_db().
-// Are nevoie de drept SELECT pentru utilizatorul bazei casa pe tabelele de mai jos (îl dă Semion, IT).
-// Fără acest drept răspunde pentru site-ul respectiv "access":false, iar aplicația arată „fără acces”.
-// Doar citire; nu scrie nimic în bazele site-urilor.
+// Sursa: vizualizarea db_site_prices din baza casa (făcută de IT; citește catalogul cosmeticshop.md și myskin.md, doar citire).
+// Coloane: site, product_id, var_id (0 = produs fără variație), vendor_code, title_ru/ro, option_ru/ro, price, base_price,
+// active, archive, is_in_stock, qty. Toate rândurile cu articolul, cu site-ul și opțiunea lor.
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 
-const VZ_SITES = [
-    ['site' => 'cosmeticshop.md', 'db' => 'beautystore_cosmetic'],
-    ['site' => 'myskin.md',       'db' => 'beautystore_myskin'],
-];
+// Ordinea și numele afișate ale site-urilor din coloana site.
+const VZ_SITES = ['cosmeticshop' => 'cosmeticshop.md', 'myskin' => 'myskin.md'];
 
 function out(array $data, int $code = 200): never {
     http_response_code($code);
@@ -31,57 +28,33 @@ if ($sku === '' || mb_strlen($sku) > 64) out(['error' => 'articol lipsă sau pre
 $db = casa_db();
 $db->set_charset('utf8mb4');
 
-// Titlurile de pe site sunt salvate cu entități HTML (&#38; în loc de &).
+// Titlurile de pe site sunt salvate cu entități HTML (&#39; în loc de ').
 function plain(?string $s): string { return trim(html_entity_decode((string)$s, ENT_QUOTES | ENT_HTML5, 'UTF-8')); }
 
-// La site, „disponibil la comandă”: produs activ, în stoc, nu doar cadou; la variație: variația activă și cu stoc >= minimul produsului.
-function site_items(mysqli $db, string $base, string $sku): array {
-    $p = "`$base`.db_catalog_products";
-    $v = "`$base`.db_catalog_products_variations";
-    $e = "`$base`.db_catalog_products_attributes_elements";
-    $sql = "
-        SELECT p.id, '' AS var_id, p.vendor_code, p.title_ro, p.title_ru, '' AS variant, p.price, p.base_price,
-               p.active, p.archive, (p.active = 1 AND p.is_in_stock = 1 AND p.only_gift = 0 AND p.stock <> 0) AS available
-        FROM $p p
-        WHERE p.vendor_code = ? AND p.archive = 0
-        UNION ALL
-        SELECT p.id, v.id, v.vendor_code, p.title_ro, p.title_ru, COALESCE(e.title_ro, e.title_ru, ''), v.price, v.base_price,
-               (p.active = 1 AND v.active = 1), p.archive,
-               (p.active = 1 AND v.active = 1 AND p.is_in_stock = 1 AND p.only_gift = 0 AND v.qty > 0 AND v.qty >= p.min_stock)
-        FROM $v v
-        JOIN $p p ON p.id = v.product_id
-        LEFT JOIN $e e ON e.id = v.attr_elem_id
-        WHERE v.vendor_code = ? AND p.archive = 0
-        ORDER BY active DESC, available DESC
-        LIMIT 20";
-    $st = $db->prepare($sql);
-    $st->bind_param('ss', $sku, $sku);
+try {
+    $st = $db->prepare("SELECT site, title_ro, title_ru, option_ro, option_ru, price, base_price, active, is_in_stock
+        FROM db_site_prices WHERE vendor_code = ? AND archive = 0
+        ORDER BY active DESC, is_in_stock DESC, product_id, var_id LIMIT 50");
+    $st->bind_param('s', $sku);
     $st->execute();
     $res = $st->get_result();
-    $items = [];
-    while ($r = $res->fetch_assoc()) {
-        $items[] = [
-            'title'      => plain($r['title_ro'] !== '' ? $r['title_ro'] : $r['title_ru']),
-            'variant'    => plain($r['variant']),
-            'price'      => (float)$r['price'],                  // prețul de pe site acum (cu reducerea site-ului)
-            'base_price' => (float)$r['base_price'],             // prețul întreg
-            'active'     => (bool)$r['active'],                  // afișat pe site
-            'available'  => (bool)$r['available'],               // se poate comanda acum
-        ];
-    }
-    return $items;
+} catch (mysqli_sql_exception $ex) {
+    error_log('vanzari_preturi: ' . $ex->getMessage());
+    out(['error' => 'prețurile site-urilor nu se pot citi acum'], 503);
 }
 
 $sites = [];
-foreach (VZ_SITES as $s) {
-    $row = ['site' => $s['site'], 'access' => true, 'items' => []];
-    try {
-        $row['items'] = site_items($db, $s['db'], $sku);
-    } catch (mysqli_sql_exception $ex) {
-        // 1142/1143/1044: lipsește dreptul SELECT; 1146: tabel inexistent. Detaliile tehnice nu ajung în aplicație.
-        $row['access'] = false;
-        if (!in_array($ex->getCode(), [1044, 1142, 1143, 1146], true)) error_log('vanzari_preturi ' . $s['site'] . ': ' . $ex->getMessage());
-    }
-    $sites[] = $row;
+foreach (VZ_SITES as $key => $name) $sites[$key] = ['site' => $name, 'access' => true, 'items' => []];
+while ($r = $res->fetch_assoc()) {
+    $key = (string)$r['site'];
+    $sites[$key] ??= ['site' => $key, 'access' => true, 'items' => []];
+    $sites[$key]['items'][] = [
+        'title'      => plain($r['title_ro'] !== '' ? $r['title_ro'] : $r['title_ru']),
+        'variant'    => plain($r['option_ro'] !== '' ? $r['option_ro'] : $r['option_ru']),
+        'price'      => (float)$r['price'],                            // prețul de pe site acum (cu reducerea site-ului)
+        'base_price' => (float)$r['base_price'],                       // prețul întreg
+        'active'     => (int)$r['active'] === 1,                       // afișat pe site
+        'available'  => (int)$r['active'] === 1 && (int)$r['is_in_stock'] === 1,   // se poate comanda acum
+    ];
 }
-out(['sku' => $sku, 'sites' => $sites]);
+out(['sku' => $sku, 'sites' => array_values($sites)]);

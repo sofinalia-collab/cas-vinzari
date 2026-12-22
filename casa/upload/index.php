@@ -564,7 +564,7 @@ async function loadSitePrices(sku, ourPrice){
   }
   if (req !== sitePriceReq) return;
   box.innerHTML = `<h3>Pe site-uri · articol ${esc(sku)}</h3>` + j.sites.map(s => {
-    if (!s.access) return `<div class="site"><span class="sn">${esc(s.site)}</span><span class="ss muted">fără acces la baza site-ului (cerere la IT)</span></div>`;
+    if (!s.access) return `<div class="site"><span class="sn">${esc(s.site)}</span><span class="ss muted">fără acces la prețurile site-ului</span></div>`;
     if (!s.items.length) return `<div class="site"><span class="sn">${esc(s.site)}</span><span class="ss muted">nu este pe site</span></div>`;
     return s.items.map(it => {
       const diff = ourPrice != null && Math.abs(it.price - ourPrice) >= 0.005;
@@ -591,10 +591,22 @@ function handleCode(raw){
   } else {
     beep(false);
     if (currentTab === "price"){
-      // Poate fi un articol care lipsește din nomenclatorul casei: îl căutăm direct pe site-uri.
       $("#price-result").className = ""; $("#price-result").style.textAlign = "center";
-      $("#price-result").innerHTML = `<div class="empty">Produsul cu codul „${esc(q)}” nu există în nomenclator.</div><div class="sites" id="site-prices"></div>`;
-      loadSitePrices(q, null);
+      if (/^\d{12,14}$/.test(q)){   // EAN-13/UPC; articolele de pe site-uri au aproape toate 5-9 cifre
+        // Cod de bare necunoscut: site-urile nu au coduri de bare, deci fără articol nu avem ce căuta acolo.
+        $("#price-result").innerHTML = `<div class="empty">Codul de bare „${esc(q)}” nu este înregistrat în nomenclator.<br>
+          Scrie articolul de pe etichetă ca să vezi prețul pe site-uri.</div>
+          <form id="sku-form" class="row" style="margin-top:10px" autocomplete="off">
+            <input id="sku-input" placeholder="Articol (ex. 610249)" autocapitalize="none">
+            <button class="b" type="submit">Caută pe site-uri</button></form>
+          <div class="sites" id="site-prices"></div>`;
+        $("#sku-input").focus();
+        $("#sku-form").onsubmit = e => { e.preventDefault(); const v = $("#sku-input").value.trim(); if (v) loadSitePrices(v, null); };
+      } else {
+        // Articol care lipsește din nomenclatorul casei: îl căutăm direct pe site-uri.
+        $("#price-result").innerHTML = `<div class="empty">Articolul „${esc(q)}” nu există în nomenclatorul casei.</div><div class="sites" id="site-prices"></div>`;
+        loadSitePrices(q, null);
+      }
     }
     msg($("#scan-msg"), "Codul „" + q + "” nu există în nomenclator." + (isAdmin() ? " Adaugă-l în fila Produse." : ""), false);
   }
