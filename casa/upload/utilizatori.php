@@ -106,7 +106,7 @@ form.i{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0}
     <select name="role"><option value="user">vânzător</option><option value="admin">administrator</option></select>
     <button>Creează</button>
   </form>
-  <p class="muted">Vânzătorul vinde, vede prețurile și vânzările lui. Administratorul încarcă nomenclatorul, vede toate vânzările, elimină bonuri și gestionează conturile.</p>
+  <p class="muted">Vânzătorul vinde, vede lista de produse cu preț și reducere și vânzările lui, dar nu poate schimba produsele. Administratorul încarcă nomenclatorul, vede toate vânzările, elimină bonuri și gestionează conturile.</p>
 </div>
 <div class="card">
   <h2>Conturi (<?= count($users) ?>)</h2>

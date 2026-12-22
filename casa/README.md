@@ -30,7 +30,7 @@ Tabelele sunt create prin conectorul MCP (`schema.sql` e doar evidența lor): `d
 - Vânzările din coadă pleacă doar sub utilizatorul care le-a făcut.
 
 ## Roluri
-- **vânzător** (`user`): vinde, vede prețurile și vânzările lui.
+- **vânzător** (`user`): vinde, vede lista de produse cu preț și reducere și vânzările lui. Nu poate importa, adăuga, modifica sau șterge produse (blocat și în `vanzari_api.php`).
 - **administrator** (`admin`): încarcă nomenclatorul, vede toate vânzările (90 de zile în aplicație), elimină bonuri (logic: `deleted_at`), gestionează conturile.
 
 Bibliotecile ZXing 0.21.3 și SheetJS 0.18.5 se încarcă de pe cdn.jsdelivr.net (cu verificare `integrity`) și se păstrează pe dispozitiv de service worker.
