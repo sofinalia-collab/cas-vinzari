@@ -44,5 +44,8 @@ prețul de acum, prețul întreg tăiat, dacă se poate comanda și diferența f
 - Sursa e vizualizarea `db_site_prices` din baza casa (făcută de IT; doar citire): site, product_id, var_id (0 = fără variație),
   vendor_code, title_ru/ro, option_ru/ro, price, base_price, active, archive, is_in_stock, qty. Se arată toate rândurile articolului (fără archive = 1),
   cu site-ul și opțiunea lor; „se poate comanda” = active = 1 și is_in_stock = 1.
-- Cod de bare de 12-14 cifre care lipsește din nomenclator: aplicația spune că nu e înregistrat și dă un câmp pentru articol.
+- Ordinea căutării (regula Lilian, 22.12.2026): întâi articolul din nomenclator (dacă diferă de codul de bare); dacă nu se găsește,
+  din codul de bare (12-14 cifre) ultimele 6 cifre, apoi 7, apoi 8, ca articol exact. Se arată potrivirea de la primul pas reușit și, marcate
+  „altă potrivire”, cele de la pașii următori: 67 de articole de 7-8 cifre au ultimele 6 cifre la fel ca alt articol (verificat 22.12.2026).
+- Nimic găsit: câmp pentru articolul scris de mână. Cod de bare absent din nomenclator: mesaj „nu este înregistrat”.
 - Doar online; nimic nu se scrie în bazele site-urilor.

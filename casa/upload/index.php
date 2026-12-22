@@ -538,20 +538,33 @@ function showPrice(p){
     <div class="muted">Articol: <b>${esc(p.sku || "—")}</b> · Cod de bare: ${esc(p.code)}</div>
     ${p.disc ? `<div class="pr-old" style="margin-top:10px"><s>${fmt(p.price)}</s> · reducere ${p.disc}%</div>` : ""}
     <div class="pr-price">${fmt(finalPrice(p))}</div>
-    <div class="sites" id="site-prices"></div>`;
-  loadSitePrices(p.sku, finalPrice(p));
+    <div class="sites" id="site-prices"></div><div id="sku-slot"></div>`;
+  loadSitePrices({sku: p.sku, code: p.code}, finalPrice(p), () => manualSkuForm(finalPrice(p)));
 }
-// Prețurile de pe cosmeticshop.md și myskin.md, după articol (site-urile nu au coduri de bare). Doar cu internet.
+// Când pe site-uri nu s-a găsit nimic: câmp pentru articolul scris de mână (de pe etichetă).
+function manualSkuForm(ourPrice){
+  const slot = $("#sku-slot"); if (!slot) return;
+  slot.innerHTML = `<div class="muted" style="margin-top:8px">Scrie articolul de pe etichetă:</div>
+    <form id="sku-form" class="row" style="margin-top:6px" autocomplete="off">
+    <input id="sku-input" placeholder="Articol (ex. 610249)" autocapitalize="none">
+    <button class="b" type="submit">Caută pe site-uri</button></form>`;
+  $("#sku-input").focus();
+  $("#sku-form").onsubmit = e => { e.preventDefault(); const v = $("#sku-input").value.trim(); if (v) loadSitePrices({sku: v}, typeof ourPrice === "number" ? ourPrice : null); };
+}
+// Prețurile de pe cosmeticshop.md și myskin.md. Site-urile nu au coduri de bare: serverul caută întâi articolul din nomenclator,
+// apoi după ultimele 6, 7, 8 cifre ale codului de bare (regula din vanzari_preturi.php). Doar cu internet.
+// q = {sku, code}; ourPrice = prețul casei (null dacă produsul nu e în nomenclator); onEmpty = ce facem dacă nu s-a găsit nimic.
 let sitePriceReq = 0;
-async function loadSitePrices(sku, ourPrice){
+const BY_RO = {articol:"după articol", "6":"după ultimele 6 cifre", "7":"după ultimele 7 cifre", "8":"după ultimele 8 cifre"};
+async function loadSitePrices(q, ourPrice, onEmpty){
   const box = $("#site-prices"); if (!box) return;
   const req = ++sitePriceReq;
-  sku = String(sku || "").trim();
-  if (!sku){ box.innerHTML = `<h3>Pe site-uri</h3><div class="muted">Produsul nu are articol în nomenclator, iar site-urile se caută după articol.</div>`; return; }
-  box.innerHTML = `<h3>Pe site-uri</h3><div class="muted">Se caută articolul ${esc(sku)}…</div>`;
+  const sku = String(q.sku || "").trim(), code = String(q.code || "").trim();
+  if (!sku && !/^\d{12,14}$/.test(code)){ box.innerHTML = `<h3>Pe site-uri</h3><div class="muted">Produsul nu are articol în nomenclator, iar codul lui nu e un cod de bare după care să căutăm pe site-uri.</div>`; return; }
+  box.innerHTML = `<h3>Pe site-uri</h3><div class="muted">Se caută…</div>`;
   let j;
   try{
-    const r = await fetch("vanzari_preturi.php?sku=" + encodeURIComponent(sku), {credentials:"same-origin", cache:"no-store",
+    const r = await fetch("vanzari_preturi.php?" + new URLSearchParams({sku, code}), {credentials:"same-origin", cache:"no-store",
       headers:{"X-Requested-With":"XMLHttpRequest", "Accept":"application/json"}});
     if (r.status === 401){ onAuthLost(); throw new Error("sesiunea a expirat, intră din nou"); }
     if (r.status === 404) throw new Error("fișierul vanzari_preturi.php nu e încărcat pe server");
@@ -563,14 +576,25 @@ async function loadSitePrices(sku, ourPrice){
     return;
   }
   if (req !== sitePriceReq) return;
-  box.innerHTML = `<h3>Pe site-uri · articol ${esc(sku)}</h3>` + j.sites.map(s => {
+  if (!j.by){
+    const tried = j.tried.map(t => t.vendor_code).join(", ");
+    box.innerHTML = `<h3>Pe site-uri</h3><div class="muted">Nu s-a găsit pe niciun site${tried ? " (căutat articolul " + esc(tried) + ")" : ""}.</div>`;
+    if (onEmpty) onEmpty();
+    return;
+  }
+  const byDigits = j.by !== "articol";
+  box.innerHTML = `<h3>Pe site-uri</h3>` +
+    (byDigits ? `<div class="ss" style="margin-bottom:6px">Găsit ${BY_RO[j.by]} ale codului de bare. Verifică denumirea de pe site.</div>` : "") +
+    j.sites.map(s => {
     if (!s.access) return `<div class="site"><span class="sn">${esc(s.site)}</span><span class="ss muted">fără acces la prețurile site-ului</span></div>`;
     if (!s.items.length) return `<div class="site"><span class="sn">${esc(s.site)}</span><span class="ss muted">nu este pe site</span></div>`;
     return s.items.map(it => {
       const diff = ourPrice != null && Math.abs(it.price - ourPrice) >= 0.005;
       const state = !it.active ? `<span class="no">ascuns pe site</span>` : it.available ? "se poate comanda" : `<span class="no">nu e în stoc pe site</span>`;
-      return `<div class="site"><div><div class="sn">${esc(s.site)}</div>
+      const other = byDigits && it.by !== j.by;   // potrivire de la un pas următor: poate fi alt produs
+      return `<div class="site"${other ? ' style="opacity:.75"' : ""}><div><div class="sn">${esc(s.site)}</div>
         <div class="ss muted">${esc(it.title)}${it.variant ? " · " + esc(it.variant) : ""}</div>
+        <div class="ss muted">art. ${esc(it.vendor_code)}${byDigits ? " · " + BY_RO[it.by] : ""}${other ? " · <span class=\"no\">altă potrivire</span>" : ""}</div>
         <div class="ss">${state}${diff ? ` · <b>pe site ${it.price > ourPrice ? "mai scump" : "mai ieftin"} cu ${fmt(Math.abs(it.price - ourPrice))}</b>` : (ourPrice != null ? " · același preț ca la noi" : "")}</div></div>
         <div style="text-align:right">${it.base_price > it.price ? `<div class="ss muted"><s>${fmt(it.base_price)}</s></div>` : ""}<div class="sp">${fmt(it.price)}</div></div></div>`;
     }).join("");
@@ -593,19 +617,14 @@ function handleCode(raw){
     if (currentTab === "price"){
       $("#price-result").className = ""; $("#price-result").style.textAlign = "center";
       if (/^\d{12,14}$/.test(q)){   // EAN-13/UPC; articolele de pe site-uri au aproape toate 5-9 cifre
-        // Cod de bare necunoscut: site-urile nu au coduri de bare, deci fără articol nu avem ce căuta acolo.
-        $("#price-result").innerHTML = `<div class="empty">Codul de bare „${esc(q)}” nu este înregistrat în nomenclator.<br>
-          Scrie articolul de pe etichetă ca să vezi prețul pe site-uri.</div>
-          <form id="sku-form" class="row" style="margin-top:10px" autocomplete="off">
-            <input id="sku-input" placeholder="Articol (ex. 610249)" autocapitalize="none">
-            <button class="b" type="submit">Caută pe site-uri</button></form>
-          <div class="sites" id="site-prices"></div>`;
-        $("#sku-input").focus();
-        $("#sku-form").onsubmit = e => { e.preventDefault(); const v = $("#sku-input").value.trim(); if (v) loadSitePrices(v, null); };
+        // Cod de bare care nu e în nomenclator: căutăm pe site-uri după ultimele cifre; dacă nu găsim, cerem articolul.
+        $("#price-result").innerHTML = `<div class="empty">Codul de bare „${esc(q)}” nu este înregistrat în nomenclator.</div>
+          <div class="sites" id="site-prices"></div><div id="sku-slot"></div>`;
+        loadSitePrices({code: q}, null, manualSkuForm);
       } else {
         // Articol care lipsește din nomenclatorul casei: îl căutăm direct pe site-uri.
         $("#price-result").innerHTML = `<div class="empty">Articolul „${esc(q)}” nu există în nomenclatorul casei.</div><div class="sites" id="site-prices"></div>`;
-        loadSitePrices(q, null);
+        loadSitePrices({sku: q}, null);
       }
     }
     msg($("#scan-msg"), "Codul „" + q + "” nu există în nomenclator." + (isAdmin() ? " Adaugă-l în fila Produse." : ""), false);
