@@ -591,7 +591,9 @@ async function loadSitePrices(q, ourPrice, onEmpty){
         <div class="ss muted">${esc(it.title)}${it.variant ? " · " + esc(it.variant) : ""}</div>
         <div class="ss muted">art. ${esc(it.vendor_code)}${byDigits ? " · " + BY_RO[it.by] : ""}${other ? " · <span class=\"no\">altă potrivire</span>" : ""}</div>
         <div class="ss">${state}${diff ? ` · <b>pe site ${it.price > ourPrice ? "mai scump" : "mai ieftin"} cu ${fmt(Math.abs(it.price - ourPrice))}</b>` : (ourPrice != null ? " · același preț ca la noi" : "")}</div></div>
-        <div style="text-align:right">${it.base_price > it.price ? `<div class="ss muted"><s>${fmt(it.base_price)}</s></div>` : ""}<div class="sp">${fmt(it.price)}</div></div></div>`;
+        <div style="text-align:right">${it.base_price > it.price
+          ? `<div class="sp">${fmt(it.base_price)}</div><div class="ss muted">cu reducere ${fmt(it.price)}</div>`
+          : `<div class="sp">${fmt(it.price)}</div>`}</div></div>`;
     }).join("");
   }).join("");
 }
