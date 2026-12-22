@@ -22,6 +22,14 @@ header .b{padding:6px 10px;font-size:14px;background:rgba(255,255,255,.18)}
 .pr-name{font-size:22px;font-weight:700;margin-bottom:4px}
 .pr-price{font-size:40px;font-weight:800;color:var(--acc);margin-top:10px}
 .pr-old{font-size:18px;color:var(--muted)}
+.sites{margin-top:16px;border-top:1px solid var(--line);padding-top:12px;text-align:left}
+.sites h3{font-size:15px;margin:0 0 8px;color:var(--muted);font-weight:600}
+.site{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:8px 0;border-bottom:1px dashed var(--line)}
+.site:last-child{border-bottom:0}
+.site .sn{font-weight:600}
+.site .sp{font-size:22px;font-weight:800;white-space:nowrap}
+.site .ss{font-size:13px}
+.site .no{color:var(--warn)}
 header h1{font-size:18px;margin:0;flex:1}
 .badge{font-size:12px;background:rgba(255,255,255,.2);padding:2px 8px;border-radius:99px}
 nav{display:flex;background:var(--card);border-bottom:1px solid var(--line)}
@@ -91,6 +99,9 @@ tr.deleted td:last-child{text-decoration:none}
 #days-body tr{cursor:pointer}
 #days-body tr:hover{background:var(--acc2)}
 .scroll{overflow-x:auto}
+.pr-sub{display:none}
+/* pe telefon: articolul și codul stau sub denumire, ca prețul, reducerea și prețul final să încapă în ecran */
+@media (max-width:640px){.prod-t .pr-id{display:none}.prod-t .pr-sub{display:block;font-size:13px}.prod-t th,.prod-t td{padding-left:4px;padding-right:4px}header{flex-wrap:wrap}}
 .found{margin-top:10px}
 .found div{padding:10px;border:1px solid var(--line);border-radius:8px;margin-top:6px;cursor:pointer}
 .found div:hover{background:var(--acc2)}
@@ -101,7 +112,7 @@ tr.deleted td:last-child{text-decoration:none}
 <nav>
   <button data-tab="price">Preț</button>
   <button data-tab="sell" data-auth="1">Vânzare</button>
-  <button data-tab="products" data-admin="1">Produse</button>
+  <button data-tab="products" data-auth="1">Produse</button>
   <button data-tab="report" data-auth="1">Raport</button>
   <button data-tab="history" data-auth="1">Istoric</button>
 </nav>
@@ -124,15 +135,6 @@ tr.deleted td:last-child{text-decoration:none}
     <p id="login-why">Sesiunea a expirat sau nu ești conectat.</p>
     <p class="muted">Vânzările făcute între timp rămân salvate pe acest dispozitiv și se trimit după intrare.</p>
     <button class="b big" type="button" id="relogin-btn">Intră</button>
-  </div>
-</section>
-
-<!-- FĂRĂ DREPT DE ADMIN -->
-<section id="tab-noadmin" class="hidden">
-  <div class="card" style="max-width:520px;margin:0 auto">
-    <h2>Produse: doar pentru administrator</h2>
-    <p>Ești logat ca <b id="na-user"></b>, cu rolul <b id="na-role"></b>. Încărcarea nomenclatorului o poate face doar contul cu rolul <b>admin</b>.</p>
-    <p class="muted">Rolul se schimbă de administrator pe pagina <a href="utilizatori.php">Utilizatori</a>.</p>
   </div>
 </section>
 
@@ -195,7 +197,8 @@ tr.deleted td:last-child{text-decoration:none}
 
 <!-- PRODUSE -->
 <section id="tab-products" class="hidden">
-  <div class="card" style="margin-bottom:16px">
+  <!-- doar administratorul (renderUser); serverul verifică și el rolul la products_load / product_delete -->
+  <div class="card hidden" id="prod-admin" style="margin-bottom:16px">
     <h2>Adaugă produs</h2>
     <form id="prod-form" class="grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px">
       <input id="p-sku" placeholder="Articol">
@@ -212,15 +215,17 @@ tr.deleted td:last-child{text-decoration:none}
       <label class="muted" style="display:flex;gap:6px;align-items:center;white-space:nowrap"><input type="checkbox" id="csv-replace" checked style="width:auto"> Înlocuiește tot catalogul</label>
       <button class="b ghost" id="csv-export" type="button">Export produse CSV</button>
       <button class="b red" id="reset-demo" type="button">Repune datele de test</button>
-      <button class="b ghost hidden" id="cat-refresh" type="button">Reîncarcă din baza centrală</button>
     </div>
     <div id="prod-msg" class="msg"></div>
   </div>
   <div class="card">
-    <h2>Catalog (<span id="prod-count">0</span>)</h2>
-    <input id="prod-filter" placeholder="Caută în catalog" style="margin-bottom:8px">
-    <div class="scroll"><table>
-      <thead><tr><th>Articol</th><th>Cod de bare</th><th>Denumire</th><th class="n">Preț</th><th class="n">Reducere</th><th class="n">Preț final</th><th></th></tr></thead>
+    <h2>Lista de produse (<span id="prod-count">0</span>)</h2>
+    <div class="row" style="margin-bottom:8px">
+      <input id="prod-filter" placeholder="Caută: denumire, articol sau cod de bare" style="flex:1;min-width:0">
+      <button class="b ghost" id="cat-refresh" type="button">Reîncarcă</button>
+    </div>
+    <div class="scroll"><table class="prod-t">
+      <thead><tr><th class="pr-id">Articol</th><th class="pr-id">Cod de bare</th><th>Denumire</th><th class="n">Preț</th><th class="n">Reducere</th><th class="n">Preț final</th><th></th></tr></thead>
       <tbody id="prod-body"></tbody>
     </table></div>
   </div>
@@ -370,9 +375,11 @@ async function loadProductsRemote(){
   saveProducts(); store.set("pos.cache.time", Date.now());
 }
 async function refreshCatalog(silent){
+  let ok = true;
   try{ await loadProductsRemote(); }
-  catch(e){ if (!silent) toast("Nomenclatorul nu s-a putut actualiza: " + e.message + ". Se folosește ultima copie."); }
+  catch(e){ ok = false; if (!silent) toast("Nomenclatorul nu s-a putut actualiza: " + e.message + ". Se folosește ultima copie."); }
   renderCatInfo(); renderProducts();
+  return ok;
 }
 function renderCatInfo(){
   const t = store.get("pos.cache.time", 0);
@@ -460,9 +467,9 @@ function renderUser(){
   } else box.innerHTML = `<button class="b" id="login-open" type="button">Intră</button>`, $("#login-open").onclick = relogin;
   $('nav [data-tab="price"]').classList.remove("hidden");
   $("#reset-demo").classList.add("hidden");
-  $("#cat-refresh").classList.remove("hidden");
+  $("#prod-admin").classList.toggle("hidden", !isAdmin());
   $("#central-note").classList.remove("hidden");
-  renderSync();
+  renderSync(); renderProducts();   // butoanele de ștergere depind de rol
 }
 let wantedTab = "sell";
 function relogin(){
@@ -478,17 +485,10 @@ async function logout(){
 }
 
 // ---------- tab-uri ----------
-const TABS = ["price","login","noadmin","sell","products","report","history"];
+const TABS = ["price","login","sell","products","report","history"];
 function showTab(tab){
   const btn = document.querySelector(`nav button[data-tab="${tab}"]`);
-  if (REMOTE && btn && (btn.dataset.auth || btn.dataset.admin) && !me){ wantedTab = tab; tab = "login"; }
-  else if (REMOTE && btn && btn.dataset.admin && !isAdmin()){
-    $("#na-user").textContent = me.name; $("#na-role").textContent = ROLE_RO[me.role] || me.role;
-    currentTab = "noadmin";
-    document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === btn));
-    TABS.forEach(t => $("#tab-"+t).classList.toggle("hidden", t !== "noadmin"));
-    stopCam(); return;
-  }
+  if (REMOTE && btn && btn.dataset.auth && !me){ wantedTab = tab; tab = "login"; }
   currentTab = tab;
   document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x.dataset.tab === tab || (tab === "login" && x.dataset.tab === wantedTab)));
   TABS.forEach(t => $("#tab-"+t).classList.toggle("hidden", t !== tab));
@@ -532,7 +532,44 @@ function showPrice(p){
   $("#price-result").innerHTML = `<div class="pr-name">${esc(p.name)}</div>
     <div class="muted">Articol: <b>${esc(p.sku || "—")}</b> · Cod de bare: ${esc(p.code)}</div>
     ${p.disc ? `<div class="pr-old" style="margin-top:10px"><s>${fmt(p.price)}</s> · reducere ${p.disc}%</div>` : ""}
-    <div class="pr-price">${fmt(finalPrice(p))}</div>`;
+    <div class="pr-price">${fmt(finalPrice(p))}</div>
+    <div class="sites" id="site-prices"></div>`;
+  loadSitePrices(p.sku, finalPrice(p));
+}
+// Prețurile de pe cosmeticshop.md și myskin.md, după articol (site-urile nu au coduri de bare). Doar cu internet.
+let sitePriceReq = 0;
+async function loadSitePrices(sku, ourPrice){
+  const box = $("#site-prices"); if (!box) return;
+  const req = ++sitePriceReq;
+  sku = String(sku || "").trim();
+  if (!sku){ box.innerHTML = `<h3>Pe site-uri</h3><div class="muted">Produsul nu are articol în nomenclator, iar site-urile se caută după articol.</div>`; return; }
+  box.innerHTML = `<h3>Pe site-uri</h3><div class="muted">Se caută articolul ${esc(sku)}…</div>`;
+  let j;
+  try{
+    const r = await fetch("vanzari_preturi.php?sku=" + encodeURIComponent(sku), {credentials:"same-origin", cache:"no-store",
+      headers:{"X-Requested-With":"XMLHttpRequest", "Accept":"application/json"}});
+    if (r.status === 401){ onAuthLost(); throw new Error("sesiunea a expirat, intră din nou"); }
+    if (r.status === 404) throw new Error("fișierul vanzari_preturi.php nu e încărcat pe server");
+    j = await r.json();
+    if (!j.ok) throw new Error(j.error || "eroare pe server");
+  }catch(e){
+    if (req !== sitePriceReq) return;
+    box.innerHTML = `<h3>Pe site-uri</h3><div class="muted">${navigator.onLine === false ? "Fără internet: prețurile de pe site-uri se văd doar online." : esc(e.message || "Nu s-au putut citi prețurile de pe site-uri.")}</div>`;
+    return;
+  }
+  if (req !== sitePriceReq) return;
+  box.innerHTML = `<h3>Pe site-uri · articol ${esc(sku)}</h3>` + j.sites.map(s => {
+    if (!s.access) return `<div class="site"><span class="sn">${esc(s.site)}</span><span class="ss muted">fără acces la prețurile site-ului</span></div>`;
+    if (!s.items.length) return `<div class="site"><span class="sn">${esc(s.site)}</span><span class="ss muted">nu este pe site</span></div>`;
+    return s.items.map(it => {
+      const diff = ourPrice != null && Math.abs(it.price - ourPrice) >= 0.005;
+      const state = !it.active ? `<span class="no">ascuns pe site</span>` : it.available ? "se poate comanda" : `<span class="no">nu e în stoc pe site</span>`;
+      return `<div class="site"><div><div class="sn">${esc(s.site)}</div>
+        <div class="ss muted">${esc(it.title)}${it.variant ? " · " + esc(it.variant) : ""}</div>
+        <div class="ss">${state}${diff ? ` · <b>pe site ${it.price > ourPrice ? "mai scump" : "mai ieftin"} cu ${fmt(Math.abs(it.price - ourPrice))}</b>` : (ourPrice != null ? " · același preț ca la noi" : "")}</div></div>
+        <div style="text-align:right">${it.base_price > it.price ? `<div class="ss muted"><s>${fmt(it.base_price)}</s></div>` : ""}<div class="sp">${fmt(it.price)}</div></div></div>`;
+    }).join("");
+  }).join("");
 }
 function handleCode(raw){
   const q = raw.trim(); $("#search-results").innerHTML = "";
@@ -548,7 +585,24 @@ function handleCode(raw){
     $("#search-results").querySelectorAll("div").forEach(d => d.onclick = () => { const f = findByCode(d.dataset.code); currentTab === "price" ? showPrice(f) : addToCart(f); $("#search-results").innerHTML=""; $("#scan-input").focus(); });
   } else {
     beep(false);
-    if (currentTab === "price") $("#price-result").innerHTML = `<div class="empty">Produsul cu codul „${esc(q)}” nu există în nomenclator.</div>`;
+    if (currentTab === "price"){
+      $("#price-result").className = ""; $("#price-result").style.textAlign = "center";
+      if (/^\d{12,14}$/.test(q)){   // EAN-13/UPC; articolele de pe site-uri au aproape toate 5-9 cifre
+        // Cod de bare necunoscut: site-urile nu au coduri de bare, deci fără articol nu avem ce căuta acolo.
+        $("#price-result").innerHTML = `<div class="empty">Codul de bare „${esc(q)}” nu este înregistrat în nomenclator.<br>
+          Scrie articolul de pe etichetă ca să vezi prețul pe site-uri.</div>
+          <form id="sku-form" class="row" style="margin-top:10px" autocomplete="off">
+            <input id="sku-input" placeholder="Articol (ex. 610249)" autocapitalize="none">
+            <button class="b" type="submit">Caută pe site-uri</button></form>
+          <div class="sites" id="site-prices"></div>`;
+        $("#sku-input").focus();
+        $("#sku-form").onsubmit = e => { e.preventDefault(); const v = $("#sku-input").value.trim(); if (v) loadSitePrices(v, null); };
+      } else {
+        // Articol care lipsește din nomenclatorul casei: îl căutăm direct pe site-uri.
+        $("#price-result").innerHTML = `<div class="empty">Articolul „${esc(q)}” nu există în nomenclatorul casei.</div><div class="sites" id="site-prices"></div>`;
+        loadSitePrices(q, null);
+      }
+    }
     msg($("#scan-msg"), "Codul „" + q + "” nu există în nomenclator." + (isAdmin() ? " Adaugă-l în fila Produse." : ""), false);
   }
 }
@@ -799,11 +853,13 @@ $("#cam-btn").onclick = () => camOn ? stopCam() : startCam();
 
 // ---------- produse ----------
 function renderProducts(){
+  const admin = isAdmin();
   const f = ($("#prod-filter").value || "").toLowerCase();
   const list = products.filter(p => !f || p.name.toLowerCase().includes(f) || p.code.includes(f) || (p.sku||"").toLowerCase().includes(f));
   $("#prod-count").textContent = products.length;
-  $("#prod-body").innerHTML = list.map(p => `<tr><td>${esc(p.sku||"")}</td><td>${esc(p.code)}</td><td>${esc(p.name)}</td><td class="n">${fmt(p.price)}</td><td class="n">${p.disc ? p.disc + "%" : "—"}</td><td class="n">${fmt(finalPrice(p))}</td>
-    <td class="n"><button class="b red" style="padding:4px 8px" data-pdel="${esc(p.code)}">✕</button></td></tr>`).join("");
+  $("#prod-body").innerHTML = list.map(p => `<tr><td class="pr-id">${esc(p.sku||"")}</td><td class="pr-id">${esc(p.code)}</td><td>${esc(p.name)}<div class="muted pr-sub">${esc([p.sku, p.code].filter(Boolean).join(" · "))}</div></td><td class="n">${fmt(p.price)}</td><td class="n">${p.disc ? p.disc + "%" : "—"}</td><td class="n">${fmt(finalPrice(p))}</td>
+    <td class="n">${admin ? `<button class="b red" style="padding:4px 8px" data-pdel="${esc(p.code)}">✕</button>` : ""}</td></tr>`).join("") ||
+    `<tr><td colspan="7" class="muted">${products.length ? "Niciun produs găsit." : "Lista de produse e goală."}</td></tr>`;
   $("#prod-body").querySelectorAll("[data-pdel]").forEach(b => b.onclick = async () => {
     const code = b.dataset.pdel;
     const p = products.find(x => x.code === code);
@@ -904,7 +960,7 @@ async function saveFile(name, blob){
 function download(name, text){ saveFile(name, new Blob(["\uFEFF" + text], {type:"text/csv;charset=utf-8"})); }
 const csvCell = v => /[;"\n]/.test(String(v)) ? '"' + String(v).replace(/"/g,'""') + '"' : String(v);
 $("#csv-export").onclick = () => download("produse.csv", "articol;denumire;cod de bare;pret;reducere\n" + products.map(p => [p.sku||"",p.name,p.code,String(p.price).replace(".",","),String(p.disc||0).replace(".",",")].map(csvCell).join(";")).join("\n"));
-$("#cat-refresh").onclick = async () => { await refreshCatalog(false); msg($("#prod-msg"), `Nomenclator reîncărcat: ${products.length} produse.`, true); };
+$("#cat-refresh").onclick = async () => { if (await refreshCatalog(false)) toast(`Lista e actualizată: ${products.length} produse.`); };
 $("#reset-demo").onclick = () => { products = DEMO.map(p => ({...p})); saveProducts(); renderProducts(); msg($("#prod-msg"), "Catalogul de test a fost repus.", true); };
 
 // ---------- raport zilnic ----------
