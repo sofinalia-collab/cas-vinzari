@@ -616,9 +616,16 @@ async function loadSitePrices(q, ourPrice, onEmpty){
     }).join("");
   }).join("");
 }
+// Unele scanere trimit două Enter-uri (sau Tab + Enter) după cod. Enter-ul în plus nu înseamnă „vreau să încasez”:
+// după o scanare, Enter nu deschide și nu confirmă nimic timp de SCAN_QUIET ms.
+const SCAN_QUIET = 1500;
+let lastScan = -Infinity;
+const markScan = () => { lastScan = performance.now(); };
+const justScanned = () => performance.now() - lastScan < SCAN_QUIET;
 function handleCode(raw){
   const q = raw.trim(); $("#search-results").innerHTML = "";
   if (!q) return;
+  markScan();
   const p = findByCode(q);
   const ps = p || findBySku(q);
   if (ps){ beep(true); currentTab === "price" ? showPrice(ps) : addToCart(ps); return; }
@@ -646,7 +653,7 @@ function handleCode(raw){
     msg($("#scan-msg"), "Codul „" + q + "” nu există în nomenclator." + (isAdmin() ? " Adaugă-l în fila Produse." : ""), false);
   }
 }
-$("#scan-form").onsubmit = e => { e.preventDefault(); if (currentTab === "sell" && !$("#scan-input").value.trim() && cart.length) return askPay(); submitScan(); };
+$("#scan-form").onsubmit = e => { e.preventDefault(); if (currentTab === "sell" && !$("#scan-input").value.trim() && cart.length) return payByEnter(); submitScan(); };
 function submitScan(){ clearTimeout(autoT); const v = $("#scan-input").value; $("#scan-input").value = ""; handleCode(v); $("#scan-input").focus(); }
 // Scaner USB = tastatură. Unele scanere trimit Tab în loc de Enter, altele nimic.
 let autoT = null;
@@ -672,7 +679,7 @@ document.addEventListener("keydown", e => {
   if (e.type === "keydown" && e.repeat) return;
   if (isSpecialPrefix(e)){
     e.preventDefault();
-    logKey(e, "ignorat");
+    logKey(e, "ignorat"); markScan();
     if (scanActive()){ kbBuf = ""; $("#scan-input").focus(); }
     return;
   }
@@ -697,7 +704,7 @@ document.addEventListener("keydown", e => {
   if (now - kbLast > 120) kbBuf = "";
   kbLast = now;
   if ((e.key === "Enter" || e.key === "Tab") && kbBuf.length >= 3){ e.preventDefault(); handleCode(kbBuf); kbBuf = ""; $("#scan-input").focus(); return; }
-  if (e.key === "Enter"){ kbBuf = ""; if (currentTab === "sell" && cart.length && t.tagName !== "BUTTON"){ e.preventDefault(); askPay(); } return; }
+  if (e.key === "Enter"){ kbBuf = ""; if (currentTab === "sell" && cart.length && t.tagName !== "BUTTON"){ e.preventDefault(); payByEnter(); } return; }
   if (e.key.length === 1){ kbBuf += e.key; if (kbBuf.length >= 6 && findByCode(kbBuf)){ clearTimeout(autoT); const c = kbBuf; autoT = setTimeout(() => { if (kbBuf === c){ handleCode(c); kbBuf = ""; } }, 350); } }
 });
 // clic oriunde în fila Vânzare readuce focusul în câmpul de scanare
@@ -1103,7 +1110,7 @@ $("#ask-no").onclick = () => askDone(false);
 $("#ask-modal").addEventListener("click", e => { if (e.target.id === "ask-modal") askDone(false); });
 document.addEventListener("keydown", e => {
   if (!askOpen()) return;
-  if (e.key === "Enter"){ e.preventDefault(); e.stopImmediatePropagation(); askDone(true); }
+  if (e.key === "Enter"){ e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat && !justScanned()) askDone(true); }
   else if (e.key === "Escape"){ e.preventDefault(); e.stopImmediatePropagation(); askDone(false); }
   else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey){
     // a început o scanare cât era deschisă întrebarea: o închidem și lăsăm codul să ajungă în câmpul de scanare
@@ -1111,7 +1118,8 @@ document.addEventListener("keydown", e => {
   }
 }, true);
 
-// Enter cu câmpul de scanare gol = „Încasăm?”; al doilea Enter încasează.
+// Enter cu câmpul de scanare gol = „Încasăm?”; al doilea Enter încasează. Enter-ul venit imediat după o scanare e al scanerului.
+function payByEnter(){ if (!justScanned()) askPay(); }
 async function askPay(){
   if (!cart.length || askOpen()) return;
   const t = cartTotals();
