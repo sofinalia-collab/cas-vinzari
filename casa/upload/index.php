@@ -95,6 +95,26 @@ td.n,th.n{text-align:right;white-space:nowrap}
 /* Tipărire pe rolă de 58 mm (TP-POS58): zona tipăribilă e 48 mm. margin:0 scoate și antetul/subsolul adăugat de Chrome.
    Bonul are cel mult 48 mm și stă centrat, deci iese întreg și dacă driverul declară hârtia de 48 mm, și dacă o declară de 58 mm. */
 @page{margin:0}
+/* produse rapide */
+.q-box{max-width:900px;display:flex;flex-direction:column;max-height:calc(100dvh - 32px);padding:14px}
+#quick-modal{padding:16px 10px}
+.q-list{overflow-y:auto;flex:1;min-height:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;align-content:start;padding:2px}
+.q-it{position:relative;display:flex}
+.q-tile{font:inherit;color:inherit;text-align:left;width:100%;display:flex;flex-direction:column;border:2px solid var(--line);border-radius:12px;background:var(--card);padding:0;overflow:hidden;cursor:pointer;touch-action:manipulation}
+.q-tile.on{border-color:var(--acc)}
+.q-tile:active{background:var(--acc2)}
+.q-ph{position:relative;display:flex;align-items:center;justify-content:center;width:100%;aspect-ratio:1;background:#fff;color:#8a948f;font-size:28px;font-weight:700}
+.q-ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#fff}
+.q-nm{padding:6px 8px 0;font-size:13px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.q-pr{padding:4px 8px 8px;margin-top:auto;font-weight:700;font-size:16px}
+.q-n{position:absolute;top:6px;right:6px;min-width:30px;height:30px;padding:0 8px;border-radius:99px;background:var(--acc);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;pointer-events:none}
+.pq{display:flex;gap:6px;align-items:center;margin-top:6px}
+.pq button{font:inherit;font-size:13px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);cursor:pointer;min-height:40px;padding:4px 8px;white-space:nowrap}
+.pq button.on{border-color:var(--acc);background:var(--acc);color:#fff}
+.pq .pq-ph{width:40px;padding:0;overflow:hidden;position:relative;font-size:17px;flex:none}
+.pq .pq-ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#fff}
+.q-foot{margin-top:10px}
+@media (max-width:640px){.q-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media print{
   html,body{background:#fff;margin:0;padding:0;min-height:0}
   body>*:not(#receipt-modal),.no-print{display:none!important}
@@ -169,8 +189,9 @@ tr.deleted td:last-child{text-decoration:none}
       <input id="scan-input" inputmode="numeric" placeholder="Cod de bare sau nume (scanerul USB scrie aici)" autofocus>
       <button class="b" type="submit" id="scan-btn">Adaugă</button>
     </form>
-    <div class="row" style="margin-top:10px">
+    <div class="row" style="margin-top:10px;flex-wrap:wrap">
       <button class="b ghost" id="cam-btn" type="button" style="flex:1">📷 Scanează cu camera</button>
+      <button class="b" id="quick-btn" type="button" style="flex:1">⚡ Produse rapide</button>
     </div>
     <div id="video-wrap"><video id="video" playsinline muted></video></div>
     <details id="keylog-box" style="margin-top:10px"><summary class="muted" style="cursor:pointer">Test scaner: arată tastele primite</summary>
@@ -242,6 +263,8 @@ tr.deleted td:last-child{text-decoration:none}
   </div>
   <div class="card">
     <h2>Lista de produse (<span id="prod-count">0</span>)</h2>
+    <p class="muted hidden" id="quick-note" style="margin:0 0 10px"><b>⚡ Rapide</b> pune produsul în fereastra „Produse rapide” din Vânzare (acum: <span id="quick-count">0</span>). Pătratul de lângă el schimbă poza.</p>
+    <input type="file" id="prod-photo" accept="image/*" class="hidden">
     <div class="row" style="margin-bottom:8px">
       <input id="prod-filter" placeholder="Caută: denumire, articol sau cod de bare" style="flex:1;min-width:0">
       <button class="b ghost" id="cat-refresh" type="button">Reîncarcă</button>
@@ -296,6 +319,16 @@ tr.deleted td:last-child{text-decoration:none}
   </div>
 </section>
 </main>
+
+<!-- PRODUSE RAPIDE (înaintea ferestrei de confirmare, ca întrebarea să apară deasupra) -->
+<div id="quick-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="quick-title">
+  <div class="modal-box q-box">
+    <h3 id="quick-title" style="margin:0 0 10px;font-size:20px">Produse rapide</h3>
+    <div id="quick-msg" class="msg" role="status" style="margin:0 0 10px"></div>
+    <div id="quick-list" class="q-list"></div>
+    <div class="q-foot"><button class="b big" id="quick-close" type="button">Gata</button></div>
+  </div>
+</div>
 
 <!-- CONFIRMARE -->
 <div id="ask-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="ask-title">
@@ -395,14 +428,14 @@ function onAuthLost(){ if (!authLost){ authLost = true; renderSync(); } }
 
 async function loadProductsRemote(){
   const j = await api("products");
-  products = j.products.map(p => ({code:p.code, sku:p.sku || "", name:p.name, price:+p.price, disc:+p.disc}));
+  products = j.products.map(p => ({code:p.code, sku:p.sku || "", name:p.name, price:+p.price, disc:+p.disc, quick:+p.quick || 0, photo:p.photo || ""}));
   saveProducts(); store.set("pos.cache.time", Date.now());
 }
 async function refreshCatalog(silent){
   let ok = true;
   try{ await loadProductsRemote(); }
   catch(e){ ok = false; if (!silent) toast("Nomenclatorul nu s-a putut actualiza: " + e.message + ". Se folosește ultima copie."); }
-  renderCatInfo(); renderProducts();
+  renderCatInfo(); renderProducts(); if (quickOpen()) renderQuick();
   return ok;
 }
 function renderCatInfo(){
@@ -491,7 +524,7 @@ function renderUser(){
   } else box.innerHTML = `<button class="b" id="login-open" type="button">Intră</button>`, $("#login-open").onclick = relogin;
   $('nav [data-tab="price"]').classList.remove("hidden");
   $("#reset-demo").classList.add("hidden");
-  $("#prod-admin").classList.toggle("hidden", !isAdmin());
+  $("#prod-admin").classList.toggle("hidden", !isAdmin()); $("#quick-note").classList.toggle("hidden", !isAdmin());
   $("#central-note").classList.remove("hidden");
   renderSync(); renderProducts();   // butoanele de ștergere depind de rol
 }
@@ -521,6 +554,7 @@ function showTab(tab){
     $("#scan-title").textContent = tab === "price" ? "Verificare preț" : "Scanează produsul";
     $("#scan-btn").textContent = tab === "price" ? "Caută" : "Adaugă";
     $("#scan-input").placeholder = tab === "price" ? "Scanează sau scrie codul / articolul" : "Cod de bare sau nume (scanerul USB scrie aici)";
+    $("#quick-btn").classList.toggle("hidden", tab !== "sell");
     $("#scan-input").focus();
   } else stopCam();
   renderProducts(); renderHistory(); renderReport();
@@ -631,6 +665,7 @@ function handleCode(raw){
   const q = raw.trim(); $("#search-results").innerHTML = "";
   if (!q) return;
   markScan();
+  if (quickOpen()) closeQuick();   // scanare cu fereastra „Produse rapide” deschisă: se vinde normal
   const p = findByCode(q);
   const ps = p || findBySku(q);
   if (ps){ beep(true); currentTab === "price" ? showPrice(ps) : addToCart(ps); return; }
@@ -737,7 +772,7 @@ function renderCart(){
   $("#cart-empty").classList.toggle("hidden", cart.length > 0);
   $("#cart-pay").disabled = !cart.length;
   $("#cart-hold").disabled = !cart.length;
-  updateMix();
+  updateMix(); quickBadges();
 }
 $("#cart-clear").onclick = () => { cart = []; renderCart(); $("#scan-msg").className = "msg"; };
 function setPay(v) {
@@ -854,6 +889,71 @@ $("#cart-pay").onclick = async () => {
   renderHistory(); renderReport();
 };
 
+// ---------- produse rapide ----------
+// Fereastră cu pozele produselor alese de administrator în fila Produse (⚡); o apăsare = o bucată în coș.
+// Fereastra rămâne deschisă până la „Gata”. Lista și pozele vin cu nomenclatorul (quick = locul în listă, 0 = nu e;
+// photo = adresa pozei), deci merge și fără internet (fără poză se văd inițialele produsului).
+const quickOpen = () => !$("#quick-modal").classList.contains("hidden");
+const initials = n => n.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join("").toUpperCase();
+const photoImg = p => p.photo ? `<img src="${esc(p.photo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : "";
+const dropBroken = box => box.querySelectorAll("img").forEach(i => i.onerror = () => i.remove());
+function renderQuick(){
+  const box = $("#quick-list");
+  box.innerHTML = products.filter(p => p.quick).sort((a,b) => a.quick - b.quick).map(p => `<div class="q-it"><button type="button" class="q-tile" data-q="${esc(p.code)}">
+      <span class="q-ph">${esc(initials(p.name))}${photoImg(p)}</span>
+      <span class="q-nm">${esc(p.name)}</span><span class="q-pr">${fmt(finalPrice(p))}</span></button>
+      <span class="q-n hidden"></span></div>`).join("") ||
+    `<div class="empty" style="grid-column:1/-1">Lista e goală. ${isAdmin() ? "Adaugă produse din fila Produse, cu butonul „⚡ Rapide” de la fiecare produs." : "Produsele de aici le alege administratorul."}</div>`;
+  dropBroken(box);
+  box.querySelectorAll("[data-q]").forEach(b => b.onclick = () => {
+    const p = findByCode(b.dataset.q);
+    if (!p){ msg($("#quick-msg"), "Produsul nu mai este în nomenclator.", false); beep(false); return; }
+    beep(true); addToCart(p);
+  });
+  quickBadges();
+}
+// Câte bucăți din fiecare produs sunt în coș; nu redesenează pozele.
+function quickBadges(){
+  if (!quickOpen()) return;
+  $("#quick-list").querySelectorAll("[data-q]").forEach(b => {
+    const line = cart.find(l => l.code === b.dataset.q), n = b.parentNode.querySelector(".q-n");
+    n.textContent = line ? line.qty : ""; n.classList.toggle("hidden", !line); b.classList.toggle("on", !!line);
+  });
+  const qty = cart.reduce((a,l) => a + l.qty, 0);
+  $("#quick-close").textContent = qty ? `Gata · în coș ${qty} buc. · ${fmt(cartTotals().total)}` : "Gata";
+}
+function closeQuick(){ $("#quick-modal").classList.add("hidden"); $("#scan-input").focus(); }
+$("#quick-btn").onclick = () => { stopCam(); $("#quick-msg").className = "msg"; $("#quick-modal").classList.remove("hidden"); renderQuick(); $("#quick-list").scrollTop = 0; $("#quick-close").focus(); };
+$("#quick-close").onclick = closeQuick;
+$("#quick-modal").addEventListener("click", e => { if (e.target.id === "quick-modal") closeQuick(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !askOpen() && quickOpen()) closeQuick(); });
+// Fila Produse (administrator): pune / scoate produsul din „Produse rapide”.
+async function toggleQuick(code){
+  const p = findByCode(code); if (!p) return;
+  try{ const j = await api("quick_set", {code, on:!p.quick}); const c = findByCode(code); if (c) c.quick = j.quick; saveProducts(); renderProducts(); }
+  catch(e){ toast("Nu s-a salvat: " + e.message); }
+}
+// Poza de pe telefon se micșorează pe dispozitiv (cel mult 500 px, JPEG) și se salvează în baza casa.
+let quickPhotoFor = null;
+async function shrinkPhoto(file){
+  const url = URL.createObjectURL(file);
+  try{
+    const img = new Image(); img.src = url;
+    try{ await img.decode(); }catch(e){ throw new Error("fișierul nu poate fi citit ca poză"); }
+    const k = Math.min(1, 500 / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(img.naturalWidth*k)); c.height = Math.max(1, Math.round(img.naturalHeight*k));
+    const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", .85).split(",")[1];
+  } finally { URL.revokeObjectURL(url); }
+}
+$("#prod-photo").onchange = async e => {
+  const file = e.target.files[0], code = quickPhotoFor; if (!file || !code) return;
+  try{
+    const j = await api("photo_save", {code, data:await shrinkPhoto(file)}, 60000);
+    const p = findByCode(code); if (p) p.photo = j.photo; saveProducts(); renderProducts(); toast("Poza a fost salvată.");
+  }catch(err){ toast("Poza nu s-a salvat: " + err.message); }
+};
+
 // ---------- camera ----------
 let stream = null, zxReader = null, camOn = false, lastCode = "", lastTime = 0;
 function onCamCode(code){
@@ -908,10 +1008,13 @@ function renderProducts(){
   const admin = isAdmin();
   const f = ($("#prod-filter").value || "").toLowerCase();
   const list = products.filter(p => !f || p.name.toLowerCase().includes(f) || p.code.includes(f) || (p.sku||"").toLowerCase().includes(f));
-  $("#prod-count").textContent = products.length;
-  $("#prod-body").innerHTML = list.map(p => `<tr><td class="pr-id">${esc(p.sku||"")}</td><td class="pr-id">${esc(p.code)}</td><td>${esc(p.name)}<div class="muted pr-sub">${esc([p.sku, p.code].filter(Boolean).join(" · "))}</div></td><td class="n">${fmt(p.price)}</td><td class="n">${p.disc ? p.disc + "%" : "—"}</td><td class="n">${fmt(finalPrice(p))}</td>
+  $("#prod-count").textContent = products.length; $("#quick-count").textContent = products.filter(p => p.quick).length;
+  $("#prod-body").innerHTML = list.map(p => `<tr><td class="pr-id">${esc(p.sku||"")}</td><td class="pr-id">${esc(p.code)}</td><td>${esc(p.name)}<div class="muted pr-sub">${esc([p.sku, p.code].filter(Boolean).join(" · "))}</div>${admin ? `<div class="pq"><button type="button" class="pq-ph" data-pphoto="${esc(p.code)}" aria-label="Schimbă poza: ${esc(p.name)}" title="Schimbă poza">📷${photoImg(p)}</button><button type="button" data-pquick="${esc(p.code)}" class="${p.quick ? "on" : ""}" aria-pressed="${!!p.quick}">⚡ Rapide</button></div>` : ""}</td><td class="n">${fmt(p.price)}</td><td class="n">${p.disc ? p.disc + "%" : "—"}</td><td class="n">${fmt(finalPrice(p))}</td>
     <td class="n">${admin ? `<button class="b red" style="padding:4px 8px" data-pdel="${esc(p.code)}">✕</button>` : ""}</td></tr>`).join("") ||
     `<tr><td colspan="7" class="muted">${products.length ? "Niciun produs găsit." : "Lista de produse e goală."}</td></tr>`;
+  dropBroken($("#prod-body"));
+  $("#prod-body").querySelectorAll("[data-pquick]").forEach(b => b.onclick = () => toggleQuick(b.dataset.pquick));
+  $("#prod-body").querySelectorAll("[data-pphoto]").forEach(b => b.onclick = () => { quickPhotoFor = b.dataset.pphoto; $("#prod-photo").value = ""; $("#prod-photo").click(); });
   $("#prod-body").querySelectorAll("[data-pdel]").forEach(b => b.onclick = async () => {
     const code = b.dataset.pdel;
     const p = products.find(x => x.code === code);
@@ -928,7 +1031,7 @@ $("#prod-form").onsubmit = async e => {
   try{ await api("products_load", {items:[p], replace:false}); }
   catch(err){ msg($("#prod-msg"), "Nu s-a salvat: " + err.message, false); return; }
   const i = products.findIndex(x => x.code === p.code);
-  if (i >= 0) products[i] = p; else products.push(p);
+  if (i >= 0) products[i] = {...products[i], ...p}; else products.push(p);   // poza și locul în „Produse rapide” rămân
   saveProducts(); renderProducts(); e.target.reset();
   msg($("#prod-msg"), (i >= 0 ? "Actualizat: " : "Adăugat: ") + p.name, true);
 };
@@ -1124,7 +1227,7 @@ document.addEventListener("keydown", e => {
 }, true);
 
 // Enter cu câmpul de scanare gol = „Încasăm?”; al doilea Enter încasează. Enter-ul venit imediat după o scanare e al scanerului.
-function payByEnter(){ if (!justScanned()) askPay(); }
+function payByEnter(){ if (!justScanned() && !quickOpen()) askPay(); }
 async function askPay(){
   if (!cart.length || askOpen()) return;
   const t = cartTotals();
@@ -1286,7 +1389,7 @@ if ("serviceWorker" in navigator && (location.protocol === "https:" || location.
     updateReady = true;
   });
   setInterval(() => {
-    if (!updateReady || cart.length || !$("#receipt-modal").classList.contains("hidden")) return;
+    if (!updateReady || cart.length || quickOpen() || !$("#receipt-modal").classList.contains("hidden")) return;
     const a = document.activeElement;
     if (a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA") && a.value && a.id !== "scan-input") return;
     location.reload();

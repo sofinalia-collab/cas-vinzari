@@ -5,18 +5,22 @@ require __DIR__ . '/auth.php';
 //   GET  ?a=products        tot nomenclatorul
 //   POST ?a=products_load   (admin) {items:[{code,sku,name,price,disc}], replace:bool}
 //   POST ?a=product_delete  (admin) {code}
+//   GET  ?a=photo&code=...  poza încărcată din aplicație pentru un produs
+//   POST ?a=quick_set       (admin) {code, on:bool} - pune / scoate produsul din „Produse rapide”
+//   POST ?a=photo_save      (admin) {code, data} - poza produsului, JPEG în base64 (micșorată de aplicație)
 //   GET  ?a=sales           vânzările din ultimele 90 de zile (administratorul: toate; vânzătorul: ale lui)
 //   POST ?a=sale_add        {client_id, date, pay, cash, items:[...]} - de câte ori s-ar trimite, se înregistrează o singură dată
 //   POST ?a=sale_delete     (admin) {id} - eliminare logică (deleted_at), bonul rămâne în bază
 //   GET  ?a=report_emails   adresele la care pleacă raportul zilnic
 //   POST ?a=report_send     {day, count, total} - trimite raportul zilei (tabel în mesaj + link spre fișierul Excel), numai la adresele salvate
-// Tabele: db_vz_products, db_vz_sales, db_vz_sale_items, db_vz_settings, db_vz_mail_log.
+// Tabele: db_vz_products, db_vz_sales, db_vz_sale_items, db_vz_settings, db_vz_mail_log, db_vz_quick.
 
 date_default_timezone_set('Europe/Chisinau');
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 
 define('VZ_SALES_DAYS', 90);
+define('VZ_PHOTO_MAX', 400 * 1024);         // mărimea maximă a unei poze încărcate
 define('VZ_MAIL_MAX_PER_HOUR', 20);       // trimiteri pe oră pentru un utilizator
 define('VZ_APP_URL', 'https://casa.sofinalia.md/');
 
@@ -115,15 +119,30 @@ function report_html(string $day, string $dayRo, string $who, string $sender, ar
         . '<p style="color:#6b7570;font-size:12px;margin-top:16px">Отправил(а): ' . casa_h($sender) . ', ' . date('d.m.Y H:i') . '. На это письмо отвечать не нужно.</p></div>';
 }
 
+// ---------- produse rapide ----------
+// Pozele și lista stau separat de nomenclator (db_vz_quick), ca să rămână după un import Excel nou.
+function photo_url(string $code, string $hash): string { return 'vanzari_api.php?a=photo&code=' . rawurlencode($code) . '&v=' . $hash; }
+function known_code(mysqli $db, mixed $v): string {
+    $code = str($v, 64);
+    $st = $db->prepare('SELECT code FROM db_vz_products WHERE code = ?');
+    $st->bind_param('s', $code);
+    $st->execute();
+    $r = $st->get_result()->fetch_row();
+    if (!$r) fail('produsul nu există în nomenclator', 404);
+    return $r[0];
+}
+
 switch ($a) {
 
 case 'me':
     out(['user' => $user]);
 
 case 'products':
-    $res = $db->query('SELECT code, sku, name, price, disc FROM db_vz_products ORDER BY code');
+    $res = $db->query('SELECT p.code, p.sku, p.name, p.price, p.disc, q.pos, q.photo, q.photo_hash
+        FROM db_vz_products p LEFT JOIN db_vz_quick q ON q.code = p.code ORDER BY p.code');
     $list = [];
-    while ($r = $res->fetch_assoc()) $list[] = ['code' => $r['code'], 'sku' => $r['sku'], 'name' => $r['name'], 'price' => (float)$r['price'], 'disc' => (float)$r['disc']];
+    while ($r = $res->fetch_assoc()) $list[] = ['code' => $r['code'], 'sku' => $r['sku'], 'name' => $r['name'], 'price' => (float)$r['price'], 'disc' => (float)$r['disc'],
+        'quick' => (int)$r['pos'], 'photo' => $r['photo_hash'] ? photo_url($r['code'], $r['photo_hash']) : (string)$r['photo']];
     out(['products' => $list]);
 
 case 'products_load':
@@ -180,6 +199,55 @@ case 'product_delete':
     $st->bind_param('s', $code);
     $st->execute();
     out(['deleted' => $st->affected_rows]);
+
+case 'quick_set':
+    if (!$isPost) fail('metodă greșită', 405);
+    casa_require_admin();
+    $b = body();
+    $code = known_code($db, $b['code'] ?? '');
+    $uid = $user['id']; $pos = 0;
+    if (!empty($b['on'])) {   // produsul nou se pune la sfârșitul listei; unul deja în listă își păstrează locul
+        $st = $db->prepare('SELECT pos FROM db_vz_quick WHERE code = ?');
+        $st->bind_param('s', $code);
+        $st->execute();
+        $pos = (int)($st->get_result()->fetch_row()[0] ?? 0) ?: 1 + (int)$db->query('SELECT COALESCE(MAX(pos), 0) FROM db_vz_quick')->fetch_row()[0];
+    }
+    $st = $db->prepare('INSERT INTO db_vz_quick (code, pos, updated_by) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE pos = VALUES(pos), updated_by = VALUES(updated_by)');
+    $st->bind_param('sii', $code, $pos, $uid);
+    $st->execute();
+    out(['quick' => $pos]);
+
+case 'photo_save':
+    if (!$isPost) fail('metodă greșită', 405);
+    casa_require_admin();
+    $b = body();
+    $code = known_code($db, $b['code'] ?? '');
+    $bin = is_string($b['data'] ?? null) ? base64_decode($b['data'], true) : false;
+    if ($bin === false || $bin === '') fail('poza lipsește sau e greșită');
+    if (strlen($bin) > VZ_PHOTO_MAX) fail('poza e prea mare');
+    $info = @getimagesizefromstring($bin);
+    if (!$info || $info[2] !== IMAGETYPE_JPEG) fail('fișierul nu e o poză JPEG');
+    $hash = md5($bin); $uid = $user['id'];
+    $st = $db->prepare('INSERT INTO db_vz_quick (code, photo_hash, photo_data, updated_by) VALUES (?, ?, ?, ?)
+        ON DUPLICATE KEY UPDATE photo_hash = VALUES(photo_hash), photo_data = VALUES(photo_data), updated_by = VALUES(updated_by)');
+    $st->bind_param('sssi', $code, $hash, $bin, $uid);
+    $st->execute();
+    out(['photo' => photo_url($code, $hash)]);
+
+case 'photo':
+    $code = str($_GET['code'] ?? '', 64);
+    $st = $db->prepare("SELECT photo_data FROM db_vz_quick WHERE code = ? AND photo_hash <> ''");
+    $st->bind_param('s', $code);
+    $st->execute();
+    $bin = $st->get_result()->fetch_row()[0] ?? null;
+    if ($bin === null) fail('poza nu există', 404);
+    header('Content-Type: image/jpeg');
+    header('X-Content-Type-Options: nosniff');
+    header_remove('Pragma'); header_remove('Expires');
+    header('Cache-Control: private, max-age=31536000, immutable');   // adresa conține amprenta pozei: o poză nouă are altă adresă
+    header('Content-Length: ' . strlen($bin));
+    echo $bin;
+    exit;
 
 case 'sales':
     $since = date('Y-m-d 00:00:00', time() - VZ_SALES_DAYS * 86400);

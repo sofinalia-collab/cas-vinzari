@@ -6,7 +6,7 @@
 // - vanzari_api.php: mereu direct la server, nimic nu se salvează aici (coada de vânzări e în aplicație).
 // - iconițe, manifest, bibliotecile de pe cdn.jsdelivr.net: din copia salvată.
 // VERSION se completează de build.py; o versiune nouă se instalează singură.
-const VERSION = "bf12c5659fee";
+const VERSION = "48cc058e5284";
 const CACHE = "vanzari-" + VERSION;
 const APP = new URL("index.php", self.registration.scope).href;
 const ROOT = new URL("./", self.registration.scope).pathname;
