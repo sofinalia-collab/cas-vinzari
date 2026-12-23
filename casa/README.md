@@ -36,11 +36,12 @@ Tabelele sunt create prin conectorul MCP (`schema.sql` e doar evidența lor): `d
 Bibliotecile ZXing 0.21.3 și SheetJS 0.18.5 se încarcă de pe cdn.jsdelivr.net (cu verificare `integrity`) și se păstrează pe dispozitiv de service worker.
 
 ## Raportul pe mail (fila Raport)
-- Butonul „Trimite pe mail” trimite același fișier Excel ca „Descarcă raportul Excel”, prin `mail()` din PHP (`?a=report_send`).
+- Butonul „Trimite pe mail” trimite raportul zilei prin `casa_mail()` din `_core/mail.php` (SMTP-ul companiei, expeditor noreply@sofinalia.md), nu prin `mail()` din PHP.
+- `casa_mail()` nu are atașamente: raportul e tabel în mesaj (în rusă, regula casa pentru scrisorile interne), cu linkul `/?raport=AAAA-LL-ZZ`,
+  care deschide raportul zilei după intrare; de acolo se descarcă fișierul Excel.
 - Adresa destinatarului e fixă: rândul `report_emails` din `db_vz_settings` (se schimbă doar prin MCP; nu se scrie în repository, care e public).
   Trimit și administratorul (toate vânzările), și vânzătorii (doar vânzările lor).
-- Sumele din textul mesajului se citesc din bază. Dacă nu coincid cu raportul de pe dispozitiv, mailul nu pleacă.
-- Expeditorul e `noreply@<domeniul paginii>`; se poate schimba cu rândul `mail_from` din `db_vz_settings`, fără modificări în cod.
+- Datele din mesaj se citesc din bază. Dacă nu coincid cu raportul de pe dispozitiv, mailul nu pleacă.
 - Fiecare încercare se scrie în `db_vz_mail_log` (`ok` = serverul a preluat mesajul, nu că a ajuns în căsuță). Cel mult 20 pe oră de un utilizator.
 
 ## Prețuri pe site-uri (fila Preț)

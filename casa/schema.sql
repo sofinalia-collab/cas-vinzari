@@ -9,3 +9,5 @@ CREATE TABLE db_vz_sale_items (id INT AUTO_INCREMENT PRIMARY KEY, sale_id INT NO
 -- 2026-12-22: raportul pe mail
 CREATE TABLE db_vz_settings (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(64) NOT NULL, value TEXT NOT NULL, updated DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, updated_by INT NULL, UNIQUE KEY uk_name (name)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Vanzari: setari (report_emails, mail_from)';
 CREATE TABLE db_vz_mail_log (id INT AUTO_INCREMENT PRIMARY KEY, user_id INT NOT NULL, report_day DATE NOT NULL, recipients TEXT NOT NULL, ok TINYINT(1) NOT NULL DEFAULT 0 COMMENT '1 = preluat de serverul de mail', error VARCHAR(255) NOT NULL DEFAULT '', created DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, KEY k_user (user_id, created)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Vanzari: rapoarte trimise pe mail';
+-- 2026-12-23
+ALTER TABLE db_vz_mail_log ADD COLUMN subject VARCHAR(190) NOT NULL DEFAULT '' AFTER recipients;

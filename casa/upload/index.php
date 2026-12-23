@@ -1053,7 +1053,7 @@ $("#rep-xlsx").onclick = () => {
 };
 
 // ---------- raportul pe mail ----------
-// Mailul îl trimite serverul (vanzari_api.php), doar la adresa fixată în baza casa. Îl pot trimite și vânzătorii.
+// Mailul îl face și îl trimite serverul (vanzari_api.php), doar la adresa fixată în baza casa. Îl pot trimite și vânzătorii.
 $("#rep-mail").onclick = async () => {
   if (mailing) return;
   const key = $("#rep-date").value, box = $("#rep-msg");
@@ -1067,9 +1067,9 @@ $("#rep-mail").onclick = async () => {
     const r = dayReport(key);
     if (r.list.some(s => s.pending)){ msg(box, "Ziua are bonuri care nu au ajuns încă pe server. Raportul se poate trimite după ce ajung.", false); return; }
     if (!r.list.length){ msg(box, "Nicio vânzare în ziua aleasă.", false); return; }
-    if (!await ask("Trimiți raportul din " + dayLabel(key) + "?", `Bonuri: ${r.list.length} · <b>${fmt(r.total)}</b><div class="muted" style="margin-top:6px">Pleacă la: ${esc(to.join(", "))}</div>`, "Trimite")) return;
+    if (!await ask("Trimiți raportul din " + dayLabel(key) + "?", `Bonuri: ${r.list.length} · <b>${fmt(r.total)}</b><div class="muted" style="margin-top:6px">Pleacă la: ${esc(to.join(", "))}. Raportul e tabel în mesaj, cu link pentru descărcarea fișierului Excel.</div>`, "Trimite")) return;
     msg(box, "Se trimite…", true);
-    const j = await api("report_send", {day:key, count:r.list.length, total:r.total, xlsx:XLSX.write(reportWorkbook(r), {bookType:"xlsx", type:"base64"})}, 60000);
+    const j = await api("report_send", {day:key, count:r.list.length, total:r.total}, 60000);
     msg(box, "Raportul din " + dayLabel(key) + " a plecat la: " + j.to.join(", ") + ". Dacă nu apare în câteva minute, verifică și în Spam.", true);
   }catch(e){ msg(box, "Raportul nu a fost trimis: " + e.message + ". Îl poți descărca și trimite manual.", false); }
   finally{ mailing = false; renderReport(); }
@@ -1273,6 +1273,8 @@ if ("serviceWorker" in navigator && (location.protocol === "https:" || location.
   await loadMe(); renderUser();
   if (!me){ showTab("login"); return; }
   if (currentTab === "login") showTab(wantedTab);
+  const repDay = new URLSearchParams(location.search).get("raport");   // linkul din mail: deschide raportul zilei
+  if (/^\d{4}-\d{2}-\d{2}$/.test(repDay || "")){ history.replaceState(null, "", "./"); $("#rep-date").value = repDay; showTab("report"); }
   refreshCatalog(true);
   await loadSalesRemote(); renderHistory(); renderReport();
   flushPending();
