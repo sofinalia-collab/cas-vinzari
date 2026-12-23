@@ -21,7 +21,7 @@ pe telefon/calculator rămân doar copia nomenclatorului, coada vânzărilor net
 
 ## Bază
 Tabelele sunt create prin conectorul MCP (`schema.sql` e doar evidența lor): `db_users`, `db_auth_tokens`, `db_auth_log`,
-`db_vz_products`, `db_vz_sales`, `db_vz_sale_items`, `db_vz_settings`, `db_vz_mail_log`. Orele sunt ora Moldovei.
+`db_vz_products`, `db_vz_sales`, `db_vz_sale_items`, `db_vz_settings`, `db_vz_mail_log`, `db_vz_quick`. Orele sunt ora Moldovei.
 
 ## Fără internet
 - Orice vânzare se salvează întâi pe dispozitiv (coada `pos.pending`), apoi se trimite. Fără internet sau cu sesiunea expirată rămâne în coadă
@@ -34,6 +34,13 @@ Tabelele sunt create prin conectorul MCP (`schema.sql` e doar evidența lor): `d
 - **administrator** (`admin`): încarcă nomenclatorul, vede toate vânzările (90 de zile în aplicație), elimină bonuri (logic: `deleted_at`), gestionează conturile.
 
 Bibliotecile ZXing 0.21.3 și SheetJS 0.18.5 se încarcă de pe cdn.jsdelivr.net (cu verificare `integrity`) și se păstrează pe dispozitiv de service worker.
+
+## Produse rapide (fila Vânzare)
+- Butonul „⚡ Produse rapide” deschide o fereastră cu poze; o apăsare pe produs = o bucată în coș.
+- Produsele le alege administratorul în fila Produse (butonul „⚡ Rapide” de la fiecare produs); lista e comună pentru toate dispozitivele.
+- Pozele: adresa pozei de pe site (`photo`, completată prin MCP după articol) sau poza încărcată de administrator din fila Produse (`photo_data`), care are prioritate.
+  Un produs nou în nomenclator nu primește singur poza de pe site: `db_site_prices` nu are coloană cu poza.
+- Lista și pozele stau în `db_vz_quick`, legate prin codul de bare, deci rămân după un import Excel nou.
 
 ## Raportul pe mail (fila Raport)
 - Butonul „Trimite pe mail” trimite raportul zilei prin `casa_mail()` din `_core/mail.php` (SMTP-ul companiei, expeditor noreply@sofinalia.md), nu prin `mail()` din PHP.
