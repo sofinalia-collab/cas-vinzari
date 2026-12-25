@@ -114,6 +114,10 @@ td.n,th.n{text-align:right;white-space:nowrap}
 .pq .pq-ph{width:40px;padding:0;overflow:hidden;position:relative;font-size:17px;flex:none}
 .pq .pq-ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#fff}
 .q-foot{margin-top:10px}
+/* reducerea unui produs (fila Produse) */
+.d-btn{font:inherit;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);cursor:pointer;min-height:40px;min-width:56px;padding:4px 8px;white-space:nowrap}
+.d-btn.on{border-color:var(--acc);color:var(--acc);font-weight:700}
+.d-quick{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0}
 @media (max-width:640px){.q-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media print{
   html,body{background:#fff;margin:0;padding:0;min-height:0}
@@ -251,7 +255,7 @@ tr.deleted td:last-child{text-decoration:none}
       <input id="p-disc" placeholder="Reducere %" type="number" step="0.01" min="0" max="100">
       <button class="b" type="submit">Salvează</button>
     </form>
-    <p class="muted">Import nomenclator din <b>Excel (.xlsx, .xls)</b> sau CSV, prima foaie. Coloane: <b>Articol, Denumire, Cod de bare, Preț, Reducere (%)</b>. Se recunosc după antet (și în rusă: Артикул, Наименование, Штрихкод, Цена, Скидка), în orice ordine. Fără antet se ia ordinea de mai sus. Un cod care există deja se actualizează.</p>
+    <p class="muted">Import nomenclator din <b>Excel (.xlsx, .xls)</b> sau CSV, prima foaie. Coloane: <b>Articol, Denumire, Cod de bare, Preț, Reducere (%)</b>. Se recunosc după antet (și în rusă: Артикул, Наименование, Штрихкод, Цена, Скидка), în orice ordine. Fără antet se ia ordinea de mai sus. Un cod care există deja se actualizează. Dacă la un produs Reducerea e goală în fișier, rămâne cea pusă în aplicație; <b>0</b> o scoate.</p>
     <p class="muted hidden" id="central-note"><b>Baza comună:</b> nomenclatorul încărcat aici ajunge pe toate telefoanele și calculatoarele (la pornire, la fiecare 5 minute sau la „Reîncarcă”).</p>
     <div class="row" style="flex-wrap:wrap">
       <input type="file" id="csv-file" accept=".xlsx,.xls,.csv" style="flex:1;min-width:200px">
@@ -263,7 +267,7 @@ tr.deleted td:last-child{text-decoration:none}
   </div>
   <div class="card">
     <h2>Lista de produse (<span id="prod-count">0</span>)</h2>
-    <p class="muted hidden" id="quick-note" style="margin:0 0 10px"><b>⚡ Rapide</b> pune produsul în fereastra „Produse rapide” din Vânzare (acum: <span id="quick-count">0</span>). Pătratul de lângă el schimbă poza.</p>
+    <p class="muted hidden" id="quick-note" style="margin:0 0 10px"><b>⚡ Rapide</b> pune produsul în fereastra „Produse rapide” din Vânzare (acum: <span id="quick-count">0</span>). Pătratul de lângă el schimbă poza. Apasă pe valoarea din coloana <b>Reducere</b> ca să pui sau să schimbi reducerea.</p>
     <input type="file" id="prod-photo" accept="image/*" class="hidden">
     <div class="row" style="margin-bottom:8px">
       <input id="prod-filter" placeholder="Caută: denumire, articol sau cod de bare" style="flex:1;min-width:0">
@@ -328,6 +332,24 @@ tr.deleted td:last-child{text-decoration:none}
     <div id="quick-list" class="q-list"></div>
     <div class="q-foot"><button class="b big" id="quick-close" type="button">Gata</button></div>
   </div>
+</div>
+
+<!-- REDUCEREA UNUI PRODUS -->
+<div id="disc-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="disc-title">
+  <form id="disc-form" class="modal-box" novalidate>
+    <h3 id="disc-title" style="margin:0 0 6px;font-size:20px">Reducere</h3>
+    <div id="disc-name" style="font-weight:600"></div>
+    <div id="disc-sub" class="muted" style="margin-bottom:12px"></div>
+    <label class="row"><input id="disc-input" inputmode="decimal" autocomplete="off" style="font-size:22px;text-align:right" aria-label="Reducere în procente"><b style="font-size:22px">%</b></label>
+    <div class="d-quick"><button class="b ghost" type="button" data-d="0">Fără</button><button class="b ghost" type="button" data-d="5">5%</button><button class="b ghost" type="button" data-d="10">10%</button><button class="b ghost" type="button" data-d="15">15%</button><button class="b ghost" type="button" data-d="20">20%</button><button class="b ghost" type="button" data-d="25">25%</button><button class="b ghost" type="button" data-d="30">30%</button><button class="b ghost" type="button" data-d="50">50%</button></div>
+    <div class="sums"><div><span>Preț</span><span id="disc-price"></span></div></div>
+    <div class="total" style="margin:4px 0 10px"><span>Preț final</span><span id="disc-final"></span></div>
+    <div id="disc-msg" class="msg" role="status" style="margin:0 0 10px"></div>
+    <div class="row">
+      <button class="b ghost" id="disc-no" type="button" style="flex:1">Renunță</button>
+      <button class="b" id="disc-yes" type="submit" style="flex:1">Salvează</button>
+    </div>
+  </form>
 </div>
 
 <!-- CONFIRMARE -->
@@ -1009,12 +1031,13 @@ function renderProducts(){
   const f = ($("#prod-filter").value || "").toLowerCase();
   const list = products.filter(p => !f || p.name.toLowerCase().includes(f) || p.code.includes(f) || (p.sku||"").toLowerCase().includes(f));
   $("#prod-count").textContent = products.length; $("#quick-count").textContent = products.filter(p => p.quick).length;
-  $("#prod-body").innerHTML = list.map(p => `<tr><td class="pr-id">${esc(p.sku||"")}</td><td class="pr-id">${esc(p.code)}</td><td>${esc(p.name)}<div class="muted pr-sub">${esc([p.sku, p.code].filter(Boolean).join(" · "))}</div>${admin ? `<div class="pq"><button type="button" class="pq-ph" data-pphoto="${esc(p.code)}" aria-label="Schimbă poza: ${esc(p.name)}" title="Schimbă poza">📷${photoImg(p)}</button><button type="button" data-pquick="${esc(p.code)}" class="${p.quick ? "on" : ""}" aria-pressed="${!!p.quick}">⚡ Rapide</button></div>` : ""}</td><td class="n">${fmt(p.price)}</td><td class="n">${p.disc ? p.disc + "%" : "—"}</td><td class="n">${fmt(finalPrice(p))}</td>
+  $("#prod-body").innerHTML = list.map(p => `<tr><td class="pr-id">${esc(p.sku||"")}</td><td class="pr-id">${esc(p.code)}</td><td>${esc(p.name)}<div class="muted pr-sub">${esc([p.sku, p.code].filter(Boolean).join(" · "))}</div>${admin ? `<div class="pq"><button type="button" class="pq-ph" data-pphoto="${esc(p.code)}" aria-label="Schimbă poza: ${esc(p.name)}" title="Schimbă poza">📷${photoImg(p)}</button><button type="button" data-pquick="${esc(p.code)}" class="${p.quick ? "on" : ""}" aria-pressed="${!!p.quick}">⚡ Rapide</button></div>` : ""}</td><td class="n">${fmt(p.price)}</td><td class="n">${admin ? `<button type="button" class="d-btn${p.disc ? " on" : ""}" data-pdisc="${esc(p.code)}" aria-label="Reducere ${p.disc || 0}%, schimbă: ${esc(p.name)}">${p.disc ? p.disc + "%" : "+ %"}</button>` : p.disc ? p.disc + "%" : "—"}</td><td class="n">${fmt(finalPrice(p))}</td>
     <td class="n">${admin ? `<button class="b red" style="padding:4px 8px" data-pdel="${esc(p.code)}">✕</button>` : ""}</td></tr>`).join("") ||
     `<tr><td colspan="7" class="muted">${products.length ? "Niciun produs găsit." : "Lista de produse e goală."}</td></tr>`;
   dropBroken($("#prod-body"));
   $("#prod-body").querySelectorAll("[data-pquick]").forEach(b => b.onclick = () => toggleQuick(b.dataset.pquick));
   $("#prod-body").querySelectorAll("[data-pphoto]").forEach(b => b.onclick = () => { quickPhotoFor = b.dataset.pphoto; $("#prod-photo").value = ""; $("#prod-photo").click(); });
+  $("#prod-body").querySelectorAll("[data-pdisc]").forEach(b => b.onclick = () => openDisc(b.dataset.pdisc));
   $("#prod-body").querySelectorAll("[data-pdel]").forEach(b => b.onclick = async () => {
     const code = b.dataset.pdel;
     const p = products.find(x => x.code === code);
@@ -1025,12 +1048,49 @@ function renderProducts(){
   });
 }
 $("#prod-filter").oninput = renderProducts;
+// Reducerea unui produs deja încărcat (administrator). Se salvează în baza comună; bonurile vechi și coșurile începute nu se schimbă.
+let discFor = null, discBusy = false;   // codul produsului din fereastră
+const discOpen = () => discFor !== null;
+const discValue = () => { const s = $("#disc-input").value.trim().replace("%", "").trim().replace(",", "."); if (s === "") return 0; const v = Number(s); return v >= 0 && v <= 100 ? r2(v) : NaN; };
+function discPreview(){
+  const p = findByCode(discFor), v = discValue();
+  $("#disc-final").textContent = p && !isNaN(v) ? fmt(finalPrice({...p, disc:v})) : "—";
+}
+function openDisc(code){
+  const p = findByCode(code); if (!p) return;
+  discFor = code;
+  $("#disc-name").textContent = p.name; $("#disc-sub").textContent = [p.sku && "art. " + p.sku, p.code].filter(Boolean).join(" · ");
+  $("#disc-price").textContent = fmt(p.price); $("#disc-input").value = p.disc ? String(p.disc).replace(".", ",") : "";
+  $("#disc-msg").className = "msg"; discPreview();
+  $("#disc-modal").classList.remove("hidden"); $("#disc-input").focus(); $("#disc-input").select();
+}
+function closeDisc(){ if (discBusy) return; discFor = null; $("#disc-modal").classList.add("hidden"); }
+$("#disc-input").oninput = discPreview;
+$("#disc-modal").querySelectorAll("[data-d]").forEach(b => b.onclick = () => { $("#disc-input").value = b.dataset.d; discPreview(); });
+$("#disc-no").onclick = closeDisc;
+$("#disc-modal").addEventListener("click", e => { if (e.target.id === "disc-modal") closeDisc(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && discOpen()) closeDisc(); });
+$("#disc-form").onsubmit = async e => {
+  e.preventDefault(); if (discBusy) return;
+  const code = discFor, v = discValue();
+  if (isNaN(v)){ msg($("#disc-msg"), "Scrie un număr între 0 și 100.", false); $("#disc-input").focus(); return; }
+  discBusy = true; $("#disc-yes").disabled = true;
+  let err = null;
+  try{
+    const j = await api("disc_set", {code, disc:v});
+    const p = findByCode(code); if (p) p.disc = +j.disc;
+    saveProducts(); renderProducts();
+  }catch(x){ err = x; }
+  finally{ discBusy = false; $("#disc-yes").disabled = false; }
+  if (err) msg($("#disc-msg"), "Nu s-a salvat: " + err.message, false); else closeDisc();
+};
 $("#prod-form").onsubmit = async e => {
   e.preventDefault();
-  const p = {sku:$("#p-sku").value.trim(), code:$("#p-code").value.trim(), name:$("#p-name").value.trim(), price:parseFloat($("#p-price").value), disc:parseFloat($("#p-disc").value) || 0};
+  const p = {sku:$("#p-sku").value.trim(), code:$("#p-code").value.trim(), name:$("#p-name").value.trim(), price:parseFloat($("#p-price").value), disc:$("#p-disc").value === "" ? null : parseFloat($("#p-disc").value)};   // gol: rămâne reducerea de acum
   try{ await api("products_load", {items:[p], replace:false}); }
   catch(err){ msg($("#prod-msg"), "Nu s-a salvat: " + err.message, false); return; }
   const i = products.findIndex(x => x.code === p.code);
+  if (p.disc === null) p.disc = i >= 0 ? products[i].disc : 0;
   if (i >= 0) products[i] = {...products[i], ...p}; else products.push(p);   // poza și locul în „Produse rapide” rămân
   saveProducts(); renderProducts(); e.target.reset();
   msg($("#prod-msg"), (i >= 0 ? "Actualizat: " : "Adăugat: ") + p.name, true);
@@ -1055,12 +1115,13 @@ function rowsToProducts(rows){
   }
   if (!map) map = {sku:0, name:1, code:2, price:3, disc:4};
   const num = v => { const n = parseFloat(String(v).replace(/\s/g,"").replace(",", ".")); return isNaN(n) ? null : n; };
+  const discCell = v => v === null ? null : Math.min(100, Math.max(0, v));
   const items = rows.slice(hdr + 1).map(r => ({
     sku: map.sku !== undefined ? String(r[map.sku] ?? "") : "",
     code: String(r[map.code] ?? "").replace(/\.0+$/,"").replace(/\s/g,""),
     name: r[map.name] ?? "",
     price: map.price !== undefined ? num(r[map.price]) : null,
-    disc: map.disc !== undefined ? Math.min(100, Math.max(0, num(String(r[map.disc]).replace("%","")) || 0)) : 0
+    disc: discCell(map.disc !== undefined ? num(String(r[map.disc] ?? "").replace("%","")) : null)   // null = celulă goală: serverul păstrează reducerea existentă
   })).filter(p => p.code && p.name);
   return {items, map, headerFound: hdr >= 0};
 }
@@ -1389,7 +1450,7 @@ if ("serviceWorker" in navigator && (location.protocol === "https:" || location.
     updateReady = true;
   });
   setInterval(() => {
-    if (!updateReady || cart.length || quickOpen() || !$("#receipt-modal").classList.contains("hidden")) return;
+    if (!updateReady || cart.length || quickOpen() || discOpen() || !$("#receipt-modal").classList.contains("hidden")) return;
     const a = document.activeElement;
     if (a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA") && a.value && a.id !== "scan-input") return;
     location.reload();

@@ -4,6 +4,8 @@ require __DIR__ . '/auth.php';
 //   GET  ?a=me              utilizatorul conectat
 //   GET  ?a=products        tot nomenclatorul
 //   POST ?a=products_load   (admin) {items:[{code,sku,name,price,disc}], replace:bool}
+//                           disc lipsă sau null (coloana Reducere goală): produsul existent își păstrează reducerea, cel nou primește 0
+//   POST ?a=disc_set        (admin) {code, disc} - reducerea în % (0-100) la un produs din nomenclator
 //   POST ?a=product_delete  (admin) {code}
 //   GET  ?a=photo&code=...  poza încărcată din aplicație pentru un produs
 //   POST ?a=quick_set       (admin) {code, on:bool} - pune / scoate produsul din „Produse rapide”
@@ -156,11 +158,11 @@ case 'products_load':
     foreach ($items as $n => $it) {
         if (!is_array($it)) fail('rândul ' . ($n + 1) . ' e greșit');
         $code = str($it['code'] ?? '', 64); $name = str($it['name'] ?? '', 255);
-        $price = num($it['price'] ?? null); $disc = num($it['disc'] ?? 0) ?? 0.0;
+        $price = num($it['price'] ?? null); $disc = num($it['disc'] ?? null);
         if ($code === '' || $name === '') fail('rândul ' . ($n + 1) . ': lipsește codul de bare sau denumirea');
         if ($price === null || $price < 0 || $price > 9999999) fail('rândul ' . ($n + 1) . ' (' . $code . '): preț greșit');
-        if ($disc < 0 || $disc > 100) fail('rândul ' . ($n + 1) . ' (' . $code . '): reducerea trebuie să fie între 0 și 100');
-        $rows[$code] = [$code, str($it['sku'] ?? '', 64), $name, round($price, 2), round($disc, 2)];   // cod repetat: rămâne ultimul rând
+        if ($disc !== null && ($disc < 0 || $disc > 100)) fail('rândul ' . ($n + 1) . ' (' . $code . '): reducerea trebuie să fie între 0 și 100');
+        $rows[$code] = [$code, str($it['sku'] ?? '', 64), $name, round($price, 2), $disc === null ? null : round($disc, 2)];   // cod repetat: rămâne ultimul rând
     }
     $uid = $user['id'];
     $db->begin_transaction();
@@ -176,11 +178,11 @@ case 'products_load':
                 $removed += $del->affected_rows;
             }
         }
-        $st = $db->prepare('INSERT INTO db_vz_products (code, sku, name, price, disc, updated_by) VALUES (?, ?, ?, ?, ?, ?)
-            ON DUPLICATE KEY UPDATE sku = VALUES(sku), name = VALUES(name), price = VALUES(price), disc = VALUES(disc), updated_by = VALUES(updated_by)');
+        $st = $db->prepare('INSERT INTO db_vz_products (code, sku, name, price, disc, updated_by) VALUES (?, ?, ?, ?, COALESCE(?, 0), ?)
+            ON DUPLICATE KEY UPDATE sku = VALUES(sku), name = VALUES(name), price = VALUES(price), disc = COALESCE(?, disc), updated_by = VALUES(updated_by)');
         foreach ($rows as $r) {
             [$code, $sku, $name, $price, $disc] = $r;
-            $st->bind_param('sssddi', $code, $sku, $name, $price, $disc, $uid);
+            $st->bind_param('sssddid', $code, $sku, $name, $price, $disc, $uid, $disc);
             $st->execute();
         }
         $db->commit();
@@ -190,6 +192,19 @@ case 'products_load':
         fail('nomenclatorul nu s-a salvat (eroare pe server)', 500);
     }
     out(['count' => count($rows), 'removed' => $removed]);
+
+case 'disc_set':
+    if (!$isPost) fail('metodă greșită', 405);
+    casa_require_admin();
+    $b = body();
+    $code = known_code($db, $b['code'] ?? '');
+    $disc = num($b['disc'] ?? null);
+    if ($disc === null || $disc < 0 || $disc > 100) fail('reducerea trebuie să fie între 0 și 100');
+    $disc = round($disc, 2); $uid = $user['id'];
+    $st = $db->prepare('UPDATE db_vz_products SET disc = ?, updated_by = ? WHERE code = ?');
+    $st->bind_param('dis', $disc, $uid, $code);
+    $st->execute();
+    out(['disc' => $disc]);
 
 case 'product_delete':
     if (!$isPost) fail('metodă greșită', 405);
