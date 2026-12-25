@@ -42,6 +42,11 @@ Bibliotecile ZXing 0.21.3 și SheetJS 0.18.5 se încarcă de pe cdn.jsdelivr.net
   Un produs nou în nomenclator nu primește singur poza de pe site: `db_site_prices` nu are coloană cu poza.
 - Lista și pozele stau în `db_vz_quick`, legate prin codul de bare, deci rămân după un import Excel nou.
 
+## Reducerea la un produs deja încărcat (fila Produse)
+- Administratorul apasă pe valoarea din coloana Reducere, pune procentul (0-100) și salvează (`disc_set`). Doar procente, nu lei.
+- Celelalte dispozitive văd reducerea la următoarea actualizare a listei (cel mult 5 minute). Bonurile vechi și produsele deja puse în coș nu se schimbă.
+- La importul Excel, o celulă goală la Reducere (sau lipsa coloanei) păstrează reducerea din bază; un număr, inclusiv 0, o înlocuiește.
+
 ## Raportul pe mail (fila Raport)
 - Butonul „Trimite pe mail” trimite raportul zilei prin `casa_mail()` din `_core/mail.php` (SMTP-ul companiei, expeditor noreply@sofinalia.md), nu prin `mail()` din PHP.
 - `casa_mail()` nu are atașamente: raportul e tabel în mesaj (în rusă, regula casa pentru scrisorile interne), cu linkul `/?raport=AAAA-LL-ZZ`,
